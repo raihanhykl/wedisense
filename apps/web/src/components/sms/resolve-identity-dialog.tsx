@@ -2,6 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Input, Textarea } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { DatePicker } from "@/components/ui/date-picker";
 import { newIdempotencyKey, smsPost, smsErrorMessage } from "@/lib/sms/client";
 import { todayInputValue } from "@/lib/sms/labels";
 import { apiGet } from "@/lib/api";
@@ -78,10 +82,10 @@ export function ResolveIdentityDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-md rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent>
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">Resolve identity mismatch</h2>
+          <DialogTitle>Resolve identity mismatch</DialogTitle>
           <p className="mt-0.5 text-sm text-muted-foreground">
             Correct the VIN, engine number or variant to match the physical unit.
           </p>
@@ -90,68 +94,63 @@ export function ResolveIdentityDialog({
           <div className="space-y-4 p-5">
             <div>
               <label className="mb-1 block text-sm font-medium">VIN (corrected)</label>
-              <input
-                type="text"
+              <Input
                 value={vin}
                 onChange={(e) => setVin(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 font-mono text-sm"
+                className="font-mono"
               />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Engine number (optional)</label>
-              <input
-                type="text"
+              <Input
                 value={engineNumber}
                 onChange={(e) => setEngineNumber(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 font-mono text-sm"
+                className="font-mono"
               />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Variant</label>
-              <select
+              <SelectField
                 value={variantId}
-                onChange={(e) => setVariantId(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-              >
-                {variants.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.model.name} · {v.name} · {v.color}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setVariantId}
+                options={variants.map((v) => ({
+                  value: v.id,
+                  label: `${v.model.name} · ${v.name} · ${v.color}`,
+                }))}
+                aria-label="Variant"
+              />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Outcome</label>
-              <select
+              <SelectField
                 value={outcome}
-                onChange={(e) => setOutcome(e.target.value as "AVAILABLE" | "INSPECTION")}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-              >
-                <option value="AVAILABLE">Ready to offer</option>
-                <option value="INSPECTION">Needs inspection</option>
-              </select>
+                onValueChange={(value) => setOutcome(value as "AVAILABLE" | "INSPECTION")}
+                options={[
+                  { value: "AVAILABLE", label: "Ready to offer" },
+                  { value: "INSPECTION", label: "Needs inspection" },
+                ]}
+                aria-label="Outcome"
+              />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">
                 Notes <span className="text-destructive">*</span>
               </label>
-              <textarea
+              <Textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={3}
                 required
                 placeholder="Describe the discrepancy and how it was resolved"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Event date</label>
-              <input
-                type="date"
+              <DatePicker
                 value={eventDate}
+                onValueChange={setEventDate}
                 max={todayInputValue()}
-                onChange={(e) => setEventDate(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                aria-label="Event date"
               />
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
@@ -174,7 +173,7 @@ export function ResolveIdentityDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

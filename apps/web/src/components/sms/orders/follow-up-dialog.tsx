@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Textarea } from "@/components/ui/input";
 import { apiPut } from "@/lib/api";
 import { smsErrorMessage } from "@/lib/sms/client";
 import { todayInputValue } from "@/lib/sms/labels";
@@ -58,10 +61,10 @@ export function FollowUpDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-md rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent>
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">Still active / follow up</h2>
+          <DialogTitle>Still active / follow up</DialogTitle>
           <p className="mt-0.5 font-mono text-sm text-muted-foreground">{vin}</p>
         </div>
         <form onSubmit={(e) => void handleSubmit(e)}>
@@ -70,13 +73,12 @@ export function FollowUpDialog({
               <label className="mb-1 block text-sm font-medium">
                 Next follow-up date <span className="text-destructive">*</span>
               </label>
-              <input
-                type="date"
+              <DatePicker
                 value={nextFollowUpDate}
+                onValueChange={setNextFollowUpDate}
                 min={today}
                 max={maxDate}
-                onChange={(e) => setNextFollowUpDate(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                aria-label="Next follow-up date"
               />
               <p className="mt-1 text-xs text-muted-foreground">
                 Up to 30 days from today.
@@ -84,13 +86,12 @@ export function FollowUpDialog({
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Note (optional)</label>
-              <textarea
+              <Textarea
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 rows={2}
                 maxLength={2000}
                 placeholder="e.g. Called, customer wants to visit this weekend"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
@@ -112,7 +113,7 @@ export function FollowUpDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -2,6 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { SelectField } from "@/components/ui/select-field";
+import { Input, Textarea } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import api from "@/lib/api";
 import { smsPost, smsPostForm, smsErrorMessage, newIdempotencyKey } from "@/lib/sms/client";
 import { variantLabel, unitStatusLabel } from "@/lib/sms/labels";
@@ -388,48 +392,44 @@ export default function ImportManifestPage() {
               <label className="text-sm font-medium">
                 Destination showroom <span className="text-destructive">*</span>
               </label>
-              <select
+              <SelectField
                 value={destinationId}
-                onChange={(e) => setDestinationId(e.target.value)}
-                className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              >
-                <option value="">— select showroom —</option>
-                {receivingShowrooms.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-              </select>
+                onValueChange={setDestinationId}
+                options={receivingShowrooms.map((s) => ({ value: s.id, label: s.name }))}
+                placeholder="— select showroom —"
+                aria-label="Destination showroom"
+                className="mt-1"
+              />
             </div>
             {/* Batch number */}
             <div>
               <label className="text-sm font-medium">
                 Batch number <span className="text-destructive">*</span>
               </label>
-              <input
-                type="text"
+              <Input
                 value={batchNumber}
                 onChange={(e) => setBatchNumber(e.target.value)}
                 placeholder="e.g. BATCH-2026-001"
-                className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                className="mt-1"
               />
             </div>
             {/* Delivery note */}
             <div>
               <label className="text-sm font-medium">Delivery note number (optional)</label>
-              <input
-                type="text"
+              <Input
                 value={deliveryNote}
                 onChange={(e) => setDeliveryNote(e.target.value)}
-                className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                className="mt-1"
               />
             </div>
             {/* Dispatch date */}
             <div>
               <label className="text-sm font-medium">Dispatch date (optional)</label>
-              <input
-                type="date"
+              <DatePicker
                 value={dispatchDate}
-                onChange={(e) => setDispatchDate(e.target.value)}
-                className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                onValueChange={setDispatchDate}
+                aria-label="Dispatch date (optional)"
+                className="mt-1"
               />
             </div>
           </div>
@@ -511,12 +511,12 @@ export default function ImportManifestPage() {
                 <p className="mb-2 text-xs text-muted-foreground">
                   Copy the rows in Excel including the header row, then paste here.
                 </p>
-                <textarea
+                <Textarea
                   value={pastedText}
                   onChange={(e) => { setPastedText(e.target.value); setInspectError(""); }}
                   rows={8}
                   placeholder="Paste your Excel data here…"
-                  className="block w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="font-mono text-xs"
                   spellCheck={false}
                 />
               </div>
@@ -544,18 +544,17 @@ export default function ImportManifestPage() {
           {inspectResult.sheets.length > 1 && (
             <div>
               <label className="text-sm font-medium">Sheet</label>
-              <select
+              <SelectField
                 value={selectedSheet}
-                onChange={(e) => void handleSheetChange(e.target.value)}
+                onValueChange={(value) => void handleSheetChange(value)}
+                options={inspectResult.sheets.map((s) => ({
+                  value: s.name,
+                  label: `${s.name} (${s.rowCount} rows)`,
+                }))}
+                aria-label="Sheet"
                 disabled={reInspecting}
-                className="mt-1 block w-full max-w-xs rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              >
-                {inspectResult.sheets.map((s) => (
-                  <option key={s.name} value={s.name}>
-                    {s.name} ({s.rowCount} rows)
-                  </option>
-                ))}
-              </select>
+                className="mt-1 max-w-xs"
+              />
             </div>
           )}
 
@@ -871,18 +870,15 @@ function CandidateRow({
           {candidate.variantId && !variantOverride ? (
             <span className="text-xs">{variants.find((v) => v.id === candidate.variantId) ? variantLabel(variants.find((v) => v.id === candidate.variantId)!) : candidate.variantId}</span>
           ) : (
-            <select
+            <SelectField
               value={resolvedVariantId ?? ""}
-              onChange={(e) => onVariantChange(e.target.value || null)}
-              className="h-7 w-full rounded-md border border-input bg-background px-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
-            >
-              <option value="">— optional —</option>
-              {variants.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.model.name} · {v.name} · {v.color}
-                </option>
-              ))}
-            </select>
+              onValueChange={(value) => onVariantChange(value || null)}
+              options={[
+                { value: "", label: "— optional —" },
+                ...variants.map((v) => ({ value: v.id, label: `${v.model.name} · ${v.name} · ${v.color}` })),
+              ]}
+              aria-label={`Variant for ${candidate.vin}`}
+            />
           )}
         </td>
         <td className="px-3 py-2">
@@ -905,22 +901,21 @@ function CandidateRow({
             </p>
             <div className="space-y-1.5">
               {candidate.conflicts!.map((conflict) => (
-                <div key={conflict.field} className="flex flex-wrap items-center gap-3">
+                <RadioGroup
+                  key={conflict.field}
+                  value={conflictResolution[conflict.field] ?? conflict.values[0]}
+                  onValueChange={(val) => onConflictResolve(conflict.field, val)}
+                  aria-label={conflict.field}
+                  className="flex flex-wrap items-center gap-3"
+                >
                   <span className="text-xs font-medium text-amber-700 w-20">{conflict.field}:</span>
                   {conflict.values.map((val) => (
                     <label key={val} className="flex items-center gap-1 cursor-pointer">
-                      <input
-                        type="radio"
-                        name={`${candidate.vin}-${conflict.field}`}
-                        value={val}
-                        checked={(conflictResolution[conflict.field] ?? conflict.values[0]) === val}
-                        onChange={() => onConflictResolve(conflict.field, val)}
-                        className="h-3 w-3"
-                      />
+                      <RadioGroupItem value={val} />
                       <span className="text-xs font-mono">{val}</span>
                     </label>
                   ))}
-                </div>
+                </RadioGroup>
               ))}
             </div>
           </td>
@@ -975,38 +970,30 @@ function AmbiguousRowsSection({
                       .join(" · ")}
                   </p>
                 </div>
-                <div className="flex gap-3 shrink-0">
+                <RadioGroup
+                  value={dec.skip ? "skip" : "add"}
+                  onValueChange={(choice) => onChange(r.row, { ...dec, skip: choice === "skip" })}
+                  aria-label={`Row ${r.row}`}
+                  className="flex gap-3 shrink-0"
+                >
                   <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="radio"
-                      name={`ambig-${r.row}`}
-                      checked={dec.skip}
-                      onChange={() => onChange(r.row, { ...dec, skip: true })}
-                      className="h-3 w-3"
-                    />
+                    <RadioGroupItem value="skip" />
                     <span>Skip</span>
                   </label>
                   <label className="flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="radio"
-                      name={`ambig-${r.row}`}
-                      checked={!dec.skip}
-                      onChange={() => onChange(r.row, { ...dec, skip: false })}
-                      className="h-3 w-3"
-                    />
+                    <RadioGroupItem value="add" />
                     <span>Add as motorcycle</span>
                   </label>
-                </div>
+                </RadioGroup>
               </div>
               {!dec.skip && (
                 <div className="mt-2">
                   <label className="text-xs text-muted-foreground">VIN to use:</label>
-                  <input
-                    type="text"
+                  <Input
                     value={dec.vin}
                     onChange={(e) => onChange(r.row, { ...dec, vin: e.target.value.toUpperCase() })}
                     placeholder="Enter or confirm the VIN"
-                    className="mt-1 block w-full rounded-md border border-input bg-background px-2 py-1.5 font-mono text-xs focus:outline-none focus:ring-1 focus:ring-ring"
+                    className="mt-1 font-mono"
                   />
                 </div>
               )}

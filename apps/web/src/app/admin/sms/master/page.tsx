@@ -1,11 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiGet } from "@/lib/api";
 import { isConflict, newIdempotencyKey, smsPost, smsPut, smsErrorMessage } from "@/lib/sms/client";
+import {
+  ListToolbar,
+  SortHeader,
+  filterWidth,
+  type SortChoice,
+} from "@/components/sms/list-controls";
 import { useShowroom } from "@/components/sms/showroom-context";
+import { useListParams } from "@/hooks/use-list-params";
 import { SMS_PERMISSIONS } from "@wedisense/shared";
 import type { VehicleModelRow, VehicleVariantRow } from "@/lib/sms/types";
 
@@ -48,23 +58,22 @@ function ModelFormDialog({ model, onClose, onSuccess }: ModelFormDialogProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-md rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent>
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">{isEdit ? "Edit model" : "Add model"}</h2>
+          <DialogTitle>{isEdit ? "Edit model" : "Add model"}</DialogTitle>
         </div>
         <form onSubmit={(e) => void handleSubmit(e)}>
           <div className="space-y-4 p-5">
             {!isEdit && (
               <div>
                 <label className="mb-1 block text-sm font-medium">Code</label>
-                <input
-                  type="text"
+                <Input
                   value={code}
                   onChange={(e) => setCode(e.target.value.toUpperCase())}
                   required
                   placeholder="e.g. ATHENA"
-                  className="w-full rounded-md border bg-background px-3 py-2 font-mono text-sm uppercase"
+                  className="font-mono uppercase placeholder:normal-case"
                   data-tour="sms-model-code"
                 />
                 <p className="mt-1 text-xs text-muted-foreground">Unique identifier. Cannot be changed later.</p>
@@ -73,23 +82,20 @@ function ModelFormDialog({ model, onClose, onSuccess }: ModelFormDialogProps) {
             {isEdit && (
               <div>
                 <label className="mb-1 block text-sm font-medium">Code</label>
-                <input
-                  type="text"
+                <Input
                   value={model.code}
                   disabled
-                  className="w-full rounded-md border bg-muted px-3 py-2 font-mono text-sm text-muted-foreground"
+                  className="font-mono"
                 />
               </div>
             )}
             <div>
               <label className="mb-1 block text-sm font-medium">Name</label>
-              <input
-                type="text"
+              <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
                 placeholder="e.g. Athena"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
@@ -112,8 +118,8 @@ function ModelFormDialog({ model, onClose, onSuccess }: ModelFormDialogProps) {
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -168,69 +174,57 @@ function VariantFormDialog({ variant, models, defaultModelId, onClose, onSuccess
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-md rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent>
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">{isEdit ? "Edit variant" : "Add variant"}</h2>
+          <DialogTitle>{isEdit ? "Edit variant" : "Add variant"}</DialogTitle>
         </div>
         <form onSubmit={(e) => void handleSubmit(e)}>
           <div className="space-y-4 p-5">
             <div>
               <label className="mb-1 block text-sm font-medium">Model</label>
-              <select
+              <SelectField
                 value={isEdit ? variant.modelId : modelId}
-                onChange={(e) => !isEdit && setModelId(e.target.value)}
+                onValueChange={(value) => !isEdit && setModelId(value)}
+                options={models.map((m) => ({ value: m.id, label: m.name }))}
+                aria-label="Model"
                 disabled={isEdit}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm disabled:bg-muted disabled:text-muted-foreground"
-              >
-                {models.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Variant name</label>
-              <input
-                type="text"
+              <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
                 placeholder="e.g. Standard"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Battery variant (optional)</label>
-              <input
-                type="text"
+              <Input
                 value={batteryVariant}
                 onChange={(e) => setBatteryVariant(e.target.value)}
                 placeholder="e.g. 1.44 kWh"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Colour</label>
-              <input
-                type="text"
+              <Input
                 value={color}
                 onChange={(e) => setColor(e.target.value)}
                 required
                 placeholder="e.g. Black"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Hex colour (optional)</label>
-              <input
-                type="text"
+              <Input
                 value={colorHex}
                 onChange={(e) => setColorHex(e.target.value)}
                 placeholder="#000000"
                 pattern="^#[0-9A-Fa-f]{6}$"
-                className="w-full rounded-md border bg-background px-3 py-2 font-mono text-sm"
+                className="font-mono"
               />
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
@@ -253,14 +247,30 @@ function VariantFormDialog({ variant, models, defaultModelId, onClose, onSuccess
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
 // ── Page ──────────────────────────────────────────────────────────────
 
-export default function MasterPage() {
+const DEFAULTS = {
+  search: "",
+  modelId: "",
+  active: "",
+  sortBy: "model",
+  sortOrder: "asc",
+  page: "1",
+};
+
+const SORT_CHOICES: SortChoice[] = [
+  { label: "Model, A–Z", sortBy: "model", sortOrder: "asc" },
+  { label: "Model, Z–A", sortBy: "model", sortOrder: "desc" },
+  { label: "Variant, A–Z", sortBy: "variant", sortOrder: "asc" },
+  { label: "Variant, Z–A", sortBy: "variant", sortOrder: "desc" },
+];
+
+function MasterInner() {
   const { can, canGlobally } = useShowroom();
   const canManage = canGlobally(SMS_PERMISSIONS.MASTER_MANAGE) || can(SMS_PERMISSIONS.MASTER_MANAGE);
 
@@ -268,7 +278,8 @@ export default function MasterPage() {
   const [variants, setVariants] = useState<VehicleVariantRow[]>([]);
   const [modelsLoading, setModelsLoading] = useState(true);
   const [variantsLoading, setVariantsLoading] = useState(true);
-  const [modelFilter, setModelFilter] = useState<string>("");
+  const { params, setParams } = useListParams(DEFAULTS);
+  const { search, modelId: modelFilter, active } = params;
 
   // Dialog state
   const [modelDialog, setModelDialog] = useState<VehicleModelRow | null | false>(false); // false = closed, null = create
@@ -335,7 +346,29 @@ export default function MasterPage() {
     }
   };
 
-  const filteredVariants = modelFilter ? variants.filter((v) => v.modelId === modelFilter) : variants;
+  // Both lists are short and loaded whole, so they are filtered right here.
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const isShown = (isActive: boolean, ...texts: Array<string | null>) => {
+    const text = texts.join(" ").toLowerCase();
+    return (!active || isActive === (active === "yes")) && words.every((w) => text.includes(w));
+  };
+  const byText = (a: string, b: string) =>
+    a.localeCompare(b, "en", { numeric: true }) * (params.sortOrder === "desc" ? -1 : 1);
+  const filteredModels = models
+    .filter((m) => (!modelFilter || m.id === modelFilter) && isShown(m.isActive, m.code, m.name))
+    .sort((a, b) => byText(a.name, b.name));
+  const filteredVariants = variants
+    .filter(
+      (v) =>
+        (!modelFilter || v.modelId === modelFilter) &&
+        isShown(v.isActive, v.model.name, v.name, v.batteryVariant, v.color),
+    )
+    .sort((a, b) =>
+      params.sortBy === "variant"
+        ? byText(a.name, b.name) || byText(a.color, b.color)
+        : byText(a.model.name, b.model.name) || byText(a.name, b.name) || byText(a.color, b.color),
+    );
+  const activeCount = [search, modelFilter, active].filter(Boolean).length;
 
   return (
     <div className="p-4 md:p-6" data-tour="sms-master">
@@ -345,6 +378,40 @@ export default function MasterPage() {
           Vehicle models and variants used across all showrooms.
         </p>
       </div>
+
+      <ListToolbar
+        search={search}
+        onSearch={(value) => setParams({ search: value })}
+        searchPlaceholder="Search model, variant or colour"
+        busy={false}
+        activeCount={activeCount}
+        onClear={() => setParams({ search: "", modelId: "", active: "" })}
+        sort={params}
+        sortChoices={SORT_CHOICES}
+        onSort={setParams}
+      >
+        <SelectField
+          value={modelFilter}
+          onValueChange={(value) => setParams({ modelId: value })}
+          options={[
+            { value: "", label: "All models" },
+            ...models.map((m) => ({ value: m.id, label: m.name })),
+          ]}
+          aria-label="Model"
+          className={filterWidth}
+        />
+        <SelectField
+          value={active}
+          onValueChange={(value) => setParams({ active: value })}
+          options={[
+            { value: "", label: "Active and inactive" },
+            { value: "yes", label: "Active only" },
+            { value: "no", label: "Inactive only" },
+          ]}
+          aria-label="Status"
+          className={filterWidth}
+        />
+      </ListToolbar>
 
       {/* Models section */}
       <section className="mb-8">
@@ -385,14 +452,16 @@ export default function MasterPage() {
                     ))}
                   </tr>
                 ))
-              ) : models.length === 0 ? (
+              ) : filteredModels.length === 0 ? (
                 <tr>
                   <td colSpan={canManage ? 6 : 5} className="px-4 py-8 text-center text-muted-foreground">
-                    No models yet.{canManage ? " Add one to get started." : ""}
+                    {models.length > 0
+                      ? "No models match these filters."
+                      : `No models yet.${canManage ? " Add one to get started." : ""}`}
                   </td>
                 </tr>
               ) : (
-                models.map((model) => (
+                filteredModels.map((model) => (
                   <tr key={model.id} className="border-b last:border-b-0">
                     <td className="px-4 py-3 font-mono font-medium">{model.code}</td>
                     <td className="px-4 py-3">{model.name}</td>
@@ -439,12 +508,12 @@ export default function MasterPage() {
         <div className="space-y-2 md:hidden">
           {modelsLoading ? (
             Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-lg" />)
-          ) : models.length === 0 ? (
+          ) : filteredModels.length === 0 ? (
             <div className="rounded-lg border bg-card p-6 text-center text-sm text-muted-foreground">
-              No models yet.
+              {models.length > 0 ? "No models match these filters." : "No models yet."}
             </div>
           ) : (
-            models.map((model) => (
+            filteredModels.map((model) => (
               <div key={model.id} className="rounded-lg border bg-card p-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>
@@ -490,21 +559,7 @@ export default function MasterPage() {
       {/* Variants section */}
       <section>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <h2 className="text-base font-semibold">Variants</h2>
-            <select
-              value={modelFilter}
-              onChange={(e) => setModelFilter(e.target.value)}
-              className="rounded-md border bg-background px-2 py-1.5 text-sm"
-            >
-              <option value="">All models</option>
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <h2 className="text-base font-semibold">Variants</h2>
           {canManage && (
             <button
               type="button"
@@ -521,8 +576,8 @@ export default function MasterPage() {
           <table className="w-full min-w-[640px] text-sm">
             <thead>
               <tr className="border-b bg-muted/50">
-                <th className="px-4 py-3 text-left font-medium">Model</th>
-                <th className="px-4 py-3 text-left font-medium">Variant</th>
+                <SortHeader column="model" sort={params} onSort={setParams}>Model</SortHeader>
+                <SortHeader column="variant" sort={params} onSort={setParams}>Variant</SortHeader>
                 <th className="px-4 py-3 text-left font-medium">Battery variant</th>
                 <th className="px-4 py-3 text-left font-medium">Colour</th>
                 <th className="px-4 py-3 text-right font-medium">Units</th>
@@ -544,7 +599,9 @@ export default function MasterPage() {
               ) : filteredVariants.length === 0 ? (
                 <tr>
                   <td colSpan={canManage ? 7 : 6} className="px-4 py-8 text-center text-muted-foreground">
-                    No variants found.{canManage ? " Add one to get started." : ""}
+                    {variants.length > 0
+                      ? "No variants match these filters."
+                      : `No variants yet.${canManage ? " Add one to get started." : ""}`}
                   </td>
                 </tr>
               ) : (
@@ -687,5 +744,13 @@ export default function MasterPage() {
         />
       )}
     </div>
+  );
+}
+
+export default function MasterPage() {
+  return (
+    <Suspense fallback={<Skeleton className="m-4 h-64 rounded-lg md:m-6" />}>
+      <MasterInner />
+    </Suspense>
   );
 }

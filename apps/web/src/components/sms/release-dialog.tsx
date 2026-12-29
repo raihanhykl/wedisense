@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Textarea } from "@/components/ui/input";
 import { newIdempotencyKey, smsPost, smsErrorMessage } from "@/lib/sms/client";
 import { todayInputValue } from "@/lib/sms/labels";
 
@@ -35,10 +38,10 @@ export function ReleaseDialog({ unitId, releaseBlockers, onClose, onSuccess }: R
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-md rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent>
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">Release unit</h2>
+          <DialogTitle>Release unit</DialogTitle>
           <p className="mt-0.5 text-sm text-muted-foreground">Mark this unit as ready to offer.</p>
         </div>
 
@@ -56,22 +59,20 @@ export function ReleaseDialog({ unitId, releaseBlockers, onClose, onSuccess }: R
             <div className="space-y-4 p-5">
               <div>
                 <label className="mb-1 block text-sm font-medium">Event date</label>
-                <input
-                  type="date"
+                <DatePicker
                   value={eventDate}
+                  onValueChange={setEventDate}
                   max={todayInputValue()}
-                  onChange={(e) => setEventDate(e.target.value)}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  aria-label="Event date"
                 />
               </div>
               <div>
                 <label className="mb-1 block text-sm font-medium">Notes (optional)</label>
-                <textarea
+                <Textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   rows={3}
                   placeholder="Optional notes…"
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
                 />
               </div>
               {error && <p className="text-sm text-destructive">{error}</p>}
@@ -107,7 +108,7 @@ export function ReleaseDialog({ unitId, releaseBlockers, onClose, onSuccess }: R
             </button>
           </div>
         )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { newIdempotencyKey, smsPost, toSmsError } from "@/lib/sms/client";
-import { apiGet } from "@/lib/api";
-import { variantLabel } from "@/lib/sms/labels";
-import { describeBookingConflict, type AddLinesResult, type BookingConflictDetail, type UnitPickerResult } from "@/lib/sms/orders-types";
+import { VinPicker } from "@/components/sms/orders/pickers";
+import type { AddLinesResult, BookingConflictDetail, UnitPickerResult } from "@/lib/sms/orders-types";
 
 interface AddUnitsDialogProps {
   orderId: string;
@@ -23,155 +23,6 @@ interface UnitRow {
 
 function newRow(): UnitRow {
   return { rowId: crypto.randomUUID(), unit: null, conflict: null };
-}
-
-// ── VIN picker for a single row ────────────────────────────────────────
-
-interface VinPickerProps {
-  showroomId: string;
-  value: UnitPickerResult | null;
-  excludeIds: string[];
-  conflict: BookingConflictDetail | null;
-  onSelect: (unit: UnitPickerResult | null) => void;
-  onSelectAlternative: (unit: UnitPickerResult) => void;
-}
-
-function VinPicker({ showroomId, value, excludeIds, conflict, onSelect, onSelectAlternative }: VinPickerProps) {
-  const [search, setSearch] = useState(value?.vin ?? "");
-  const [results, setResults] = useState<UnitPickerResult[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [open, setOpen] = useState(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const fetchUnits = useCallback(
-    async (q: string) => {
-      if (q.length < 2) {
-        setResults([]);
-        return;
-      }
-      setLoading(true);
-      try {
-        const data = await apiGet<UnitPickerResult[]>("/api/sms/units", {
-          showroomId,
-          view: "ready",
-          search: q,
-          limit: 10,
-        });
-        setResults(data.filter((u) => !excludeIds.includes(u.id)));
-      } catch {
-        setResults([]);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [showroomId, excludeIds],
-  );
-
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      void fetchUnits(search);
-    }, 250);
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, [search, fetchUnits]);
-
-  const handleSelect = (unit: UnitPickerResult) => {
-    setSearch(unit.vin);
-    setOpen(false);
-    onSelect(unit);
-  };
-
-  const handleClear = () => {
-    setSearch("");
-    setResults([]);
-    onSelect(null);
-    inputRef.current?.focus();
-  };
-
-  return (
-    <div className="relative">
-      <div className="flex items-center gap-2">
-        <input
-          ref={inputRef}
-          type="text"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setOpen(true);
-            if (!e.target.value) onSelect(null);
-          }}
-          onFocus={() => setOpen(true)}
-          placeholder="Search VIN (last 4+ chars)"
-          className={`flex-1 rounded-md border bg-background px-3 py-2 text-sm font-mono ${conflict ? "border-destructive" : ""}`}
-        />
-        {value && (
-          <button
-            type="button"
-            onClick={handleClear}
-            className="rounded-md border px-2 py-2 text-xs text-muted-foreground hover:bg-accent"
-          >
-            Clear
-          </button>
-        )}
-      </div>
-      {value && !conflict && (
-        <p className="mt-1 text-xs text-muted-foreground">
-          {variantLabel(value.variant)}
-        </p>
-      )}
-      {conflict && (
-        <div className="mt-1 rounded-md border border-destructive/40 bg-destructive/5 p-2 text-xs text-destructive">
-          <p className="font-medium">
-            {describeBookingConflict(conflict)}
-          </p>
-          {conflict.alternatives.length > 0 && (
-            <div className="mt-1">
-              <span className="text-muted-foreground">Try: </span>
-              {conflict.alternatives.map((alt) => (
-                <button
-                  key={alt.id}
-                  type="button"
-                  onClick={() =>
-                    onSelectAlternative({
-                      id: alt.id,
-                      vin: alt.vin,
-                      variant: { id: "", name: alt.variantName, color: alt.color, model: { id: "", code: "", name: alt.modelName } },
-                      physicalLocation: null,
-                      status: "AVAILABLE",
-                    })
-                  }
-                  className="ml-1 font-mono underline hover:no-underline"
-                >
-                  {alt.vin}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-      {open && results.length > 0 && (
-        <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-md border bg-popover shadow-md">
-          {loading && (
-            <div className="px-3 py-2 text-sm text-muted-foreground">Searching…</div>
-          )}
-          {results.map((u) => (
-            <button
-              key={u.id}
-              type="button"
-              onMouseDown={() => handleSelect(u)}
-              className="flex w-full flex-col px-3 py-2 text-left text-sm hover:bg-accent"
-            >
-              <span className="font-mono font-semibold">{u.vin}</span>
-              <span className="text-xs text-muted-foreground">{variantLabel(u.variant)}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
 }
 
 // ── Main dialog ────────────────────────────────────────────────────────
@@ -237,10 +88,10 @@ export function AddUnitsDialog({ orderId, spkNumber, showroomId, onClose, onSucc
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-lg rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent className="max-w-lg">
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">Add units to {spkNumber}</h2>
+          <DialogTitle>Add units to {spkNumber}</DialogTitle>
           <p className="mt-0.5 text-sm text-muted-foreground">
             Only available units at this showroom can be added.
           </p>
@@ -260,9 +111,6 @@ export function AddUnitsDialog({ orderId, spkNumber, showroomId, onClose, onSucc
                       excludeIds={selectedIds.filter((id) => id !== row.unit?.id)}
                       conflict={row.conflict}
                       onSelect={(unit) => updateRow(row.rowId, unit)}
-                      onSelectAlternative={(unit) => {
-                        updateRow(row.rowId, unit);
-                      }}
                     />
                   </div>
                   {rows.length > 1 && (
@@ -308,7 +156,7 @@ export function AddUnitsDialog({ orderId, spkNumber, showroomId, onClose, onSucc
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

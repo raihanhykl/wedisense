@@ -13,8 +13,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Wedisense — Asset Management System",
-  description: "Comprehensive asset management system for Wedison",
+  title: "Wedisense",
+  description: "Stock and asset management for Wedison",
 };
 
 export default function RootLayout({

@@ -4,10 +4,11 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import { Input, Textarea } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiGet } from "@/lib/api";
 import { newIdempotencyKey, smsPost, toSmsError } from "@/lib/sms/client";
-import { useShowroom, ShowroomSwitcher } from "@/components/sms/showroom-context";
+import { useShowroom } from "@/components/sms/showroom-context";
 import { PeoplePicker, VinPicker } from "@/components/sms/orders/pickers";
 import type { BookingConflictDetail, CreateOrderResult, PersonOption, UnitPickerResult } from "@/lib/sms/orders-types";
 
@@ -165,7 +166,6 @@ function NewOrderInner() {
 
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-bold tracking-tight sm:text-2xl">New SPK</h1>
-        <ShowroomSwitcher />
       </div>
 
       <form onSubmit={(e) => void handleSubmit(e)} className="mx-auto max-w-2xl space-y-6">
@@ -180,8 +180,7 @@ function NewOrderInner() {
               <label className="mb-1 block text-sm font-medium">
                 SPK number <span className="text-destructive">*</span>
               </label>
-              <input
-                type="text"
+              <Input
                 value={spkNumber}
                 onChange={(e) => setSpkNumber(e.target.value)}
                 placeholder="e.g. SPK-2026-001"
@@ -216,8 +215,7 @@ function NewOrderInner() {
               <label className="mb-1 block text-sm font-medium">
                 Customer name <span className="text-destructive">*</span>
               </label>
-              <input
-                type="text"
+              <Input
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="Full name"
@@ -232,39 +230,35 @@ function NewOrderInner() {
             {/* Customer phone */}
             <div>
               <label className="mb-1 block text-sm font-medium">Customer phone (optional)</label>
-              <input
+              <Input
                 type="tel"
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
                 placeholder="e.g. 081234567890"
                 maxLength={50}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
 
             {/* Customer ID number */}
             <div>
               <label className="mb-1 block text-sm font-medium">Customer ID number (optional)</label>
-              <input
-                type="text"
+              <Input
                 value={customerIdNumber}
                 onChange={(e) => setCustomerIdNumber(e.target.value)}
                 placeholder="KTP / identity number"
                 maxLength={100}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
 
             {/* Notes */}
             <div>
               <label className="mb-1 block text-sm font-medium">Notes (optional)</label>
-              <textarea
+              <Textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={2}
                 maxLength={2000}
                 placeholder="Any additional notes"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
           </div>

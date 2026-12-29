@@ -1,13 +1,20 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useState } from "react";
 import Link from "next/link";
-import { useSearchParams, useRouter } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
-import { apiGetPaginated, type PaginationMeta } from "@/lib/api";
-import { smsErrorMessage } from "@/lib/sms/client";
 import { formatDate, formatDateTime } from "@/lib/sms/labels";
-import { useShowroom, ShowroomSwitcher } from "@/components/sms/showroom-context";
+import { DateRangePicker } from "@/components/ui/date-picker";
+import {
+  ListPagination,
+  ListTabs,
+  ListToolbar,
+  SortHeader,
+  type SortChoice,
+} from "@/components/sms/list-controls";
+import { useShowroom } from "@/components/sms/showroom-context";
+import { useListParams } from "@/hooks/use-list-params";
+import { useOnShowroomChange, useSmsList } from "@/hooks/use-sms-list";
 import { ReturnShowUnitDialog } from "@/components/sms/show-units/return-show-unit-dialog";
 import { SMS_PERMISSIONS } from "@wedisense/shared";
 import { cn } from "@/lib/utils";
@@ -59,71 +66,48 @@ function ShowLoanStatusBadge({ status }: { status: string }) {
 
 // ── Inner component (uses useSearchParams) ────────────────────────────
 
+const DEFAULTS = {
+  status: "out",
+  search: "",
+  dateFrom: "",
+  dateTo: "",
+  sortBy: "dispatchedAt",
+  sortOrder: "desc",
+  page: "1",
+};
+
+const SORT_CHOICES: SortChoice[] = [
+  { label: "Dispatched, newest first", sortBy: "dispatchedAt", sortOrder: "desc" },
+  { label: "Dispatched, oldest first", sortBy: "dispatchedAt", sortOrder: "asc" },
+  { label: "Planned return, soonest first", sortBy: "expectedReturnDate", sortOrder: "asc" },
+  { label: "Planned return, latest first", sortBy: "expectedReturnDate", sortOrder: "desc" },
+  { label: "Event, A–Z", sortBy: "eventName", sortOrder: "asc" },
+  { label: "Event, Z–A", sortBy: "eventName", sortOrder: "desc" },
+];
+
 function ShowUnitsInner() {
   const { showroom, can } = useShowroom();
-  const router = useRouter();
-  const searchParams = useSearchParams();
+  const { params, setParams } = useListParams(DEFAULTS);
+  const statusFilter = STATUS_TABS.find((t) => t.value === params.status)?.value ?? "out";
+  const { search, dateFrom, dateTo } = params;
 
-  const urlStatus = searchParams.get("status") as StatusFilter | null;
-  const initFilter: StatusFilter =
-    urlStatus === "out" || urlStatus === "overdue" || urlStatus === "returned" || urlStatus === "all"
-      ? urlStatus
-      : "out";
+  const { rows: loans, meta, loading, isUpdating, error, reload } = useSmsList<ShowLoanRow>(
+    "/api/sms/show-loans",
+    { ...params, status: statusFilter, showroomId: showroom?.id },
+    { scope: `${showroom?.id}:${statusFilter}`, errorText: "Failed to load show loans." },
+  );
+  useOnShowroomChange(
+    showroom?.id,
+    useCallback(() => setParams({}), [setParams]),
+  );
 
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>(initFilter);
-  const [page, setPage] = useState(1);
-  const [loans, setLoans] = useState<ShowLoanRow[]>([]);
-  const [meta, setMeta] = useState<PaginationMeta>({ page: 1, limit: 20, total: 0, totalPages: 1 });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [returnDialog, setReturnDialog] = useState<ShowLoanRow | null>(null);
 
   const canManage = can(SMS_PERMISSIONS.SHOW_UNITS_MANAGE);
 
-  const load = useCallback(async () => {
-    if (!showroom) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const { data, meta: m } = await apiGetPaginated<ShowLoanRow[]>(
-        "/api/sms/show-loans",
-        {
-          showroomId: showroom.id,
-          status: statusFilter !== "all" ? statusFilter : undefined,
-          page,
-          limit: 20,
-        },
-      );
-      setLoans(data);
-      setMeta(m);
-    } catch (err) {
-      setError(smsErrorMessage(err, "Failed to load show loans."));
-    } finally {
-      setLoading(false);
-    }
-  }, [showroom, statusFilter, page]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  // Update URL
-  useEffect(() => {
-    const params = new URLSearchParams();
-    if (statusFilter !== "out") params.set("status", statusFilter);
-    if (page > 1) params.set("page", String(page));
-    const qs = params.toString();
-    router.replace(`/admin/sms/show-units${qs ? `?${qs}` : ""}`, { scroll: false });
-  }, [statusFilter, page, router]);
-
-  const handleTabChange = (val: StatusFilter) => {
-    setStatusFilter(val);
-    setPage(1);
-  };
-
   const handleReturnSuccess = () => {
     setReturnDialog(null);
-    void load();
+    reload();
   };
 
   if (!showroom) return null;
@@ -138,27 +122,32 @@ function ShowUnitsInner() {
             Units currently dispatched to show events or recently returned.
           </p>
         </div>
-        <ShowroomSwitcher />
       </div>
 
-      {/* Tabs */}
-      <div className="mb-4 flex gap-1 overflow-x-auto rounded-lg border bg-muted/30 p-1">
-        {STATUS_TABS.map((tab) => (
-          <button
-            key={tab.value}
-            type="button"
-            onClick={() => handleTabChange(tab.value)}
-            className={cn(
-              "whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-              statusFilter === tab.value
-                ? "bg-background shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <ListTabs
+        label="Loan status"
+        tabs={STATUS_TABS}
+        value={statusFilter}
+        onChange={(value) => setParams({ status: value })}
+      />
+      <ListToolbar
+        search={search}
+        onSearch={(value) => setParams({ search: value })}
+        searchPlaceholder="Search VIN, event or location"
+        busy={isUpdating}
+        activeCount={[search, dateFrom || dateTo].filter(Boolean).length}
+        onClear={() => setParams({ search: "", dateFrom: "", dateTo: "" })}
+        sort={params}
+        sortChoices={SORT_CHOICES}
+        onSort={setParams}
+      >
+        <DateRangePicker
+          label="Dispatched"
+          value={{ from: dateFrom, to: dateTo }}
+          onValueChange={({ from, to }) => setParams({ dateFrom: from, dateTo: to })}
+          className="md:w-72"
+        />
+      </ListToolbar>
 
       {error && (
         <div className="mb-4 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -236,10 +225,10 @@ function ShowUnitsInner() {
             <tr className="border-b bg-muted/50">
               <th className="px-4 py-3 text-left font-medium">VIN</th>
               <th className="px-4 py-3 text-left font-medium">Model / Variant / Colour</th>
-              <th className="px-4 py-3 text-left font-medium">Event</th>
+              <SortHeader column="eventName" sort={params} onSort={setParams}>Event</SortHeader>
               <th className="px-4 py-3 text-left font-medium">PIC</th>
-              <th className="px-4 py-3 text-left font-medium">Dispatched</th>
-              <th className="px-4 py-3 text-left font-medium">Planned return</th>
+              <SortHeader column="dispatchedAt" sort={params} onSort={setParams}>Dispatched</SortHeader>
+              <SortHeader column="expectedReturnDate" sort={params} onSort={setParams}>Planned return</SortHeader>
               <th className="px-4 py-3 text-left font-medium">Status</th>
               {canManage && <th className="px-4 py-3 text-right font-medium">Actions</th>}
             </tr>
@@ -316,32 +305,7 @@ function ShowUnitsInner() {
         </table>
       </div>
 
-      {/* Pagination */}
-      {meta.totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-between gap-4 text-sm">
-          <span className="text-muted-foreground">
-            {meta.total} loan{meta.total !== 1 ? "s" : ""} · page {meta.page} of {meta.totalPages}
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={meta.page <= 1}
-              className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent disabled:opacity-40"
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.min(meta.totalPages, p + 1))}
-              disabled={meta.page >= meta.totalPages}
-              className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent disabled:opacity-40"
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      )}
+      <ListPagination meta={meta} onPage={(page) => setParams({ page })} />
 
       {/* Return dialog */}
       {returnDialog && (

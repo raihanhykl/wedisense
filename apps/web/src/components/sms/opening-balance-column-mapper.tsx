@@ -1,5 +1,7 @@
 "use client";
 
+import { SelectField } from "@/components/ui/select-field";
+
 /**
  * Column mapping control for the SMS opening-balance import wizard (Step 2).
  *
@@ -131,29 +133,17 @@ export function OpeningBalanceColumnMapper({
                         )}
                       </td>
                       <td className="px-3 py-2">
-                        <select
-                          value={
-                            colIndex !== null ? String(colIndex) : ""
-                          }
-                          onChange={(e) =>
-                            handleChange(f.key, e.target.value)
-                          }
-                          className="h-8 max-w-[200px] rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
-                        >
-                          {!f.required && (
-                            <option value="">— not mapped —</option>
-                          )}
-                          {f.required && colIndex === null && (
-                            <option value="" disabled>
-                              — select a column —
-                            </option>
-                          )}
-                          {headers.map((h, i) => (
-                            <option key={i} value={i}>
-                              {h || `Column ${i + 1}`}
-                            </option>
-                          ))}
-                        </select>
+                        <SelectField
+                          value={colIndex !== null ? String(colIndex) : ""}
+                          onValueChange={(value) => handleChange(f.key, value)}
+                          options={[
+                            ...(!f.required ? [{ value: "", label: "— not mapped —" }] : []),
+                            ...headers.map((h, i) => ({ value: String(i), label: h || `Column ${i + 1}` })),
+                          ]}
+                          placeholder="— select a column —"
+                          aria-label={f.label}
+                          className="min-w-[11rem]"
+                        />
                       </td>
                       <td className="px-3 py-2 max-w-[200px]">
                         {samples.length > 0 ? (

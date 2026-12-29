@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { DateTimePicker } from "@/components/ui/date-picker";
+import { Textarea } from "@/components/ui/input";
 import { newIdempotencyKey, smsPut, smsErrorMessage } from "@/lib/sms/client";
 import { nowDateTimeInputValue, wibDateTimeInputToIso } from "@/lib/sms/labels";
 import type { ReturnRequestRow } from "@/lib/sms/returns-types";
@@ -42,10 +45,10 @@ export function HandBackDialog({ request, onClose, onSuccess }: HandBackDialogPr
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-md rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent>
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">Hand back to rider</h2>
+          <DialogTitle>Hand back to rider</DialogTitle>
           <p className="mt-0.5 text-sm text-muted-foreground">
             {request.requestNumber} · VIN{" "}
             <span className="font-mono font-medium">{request.unit.vin}</span>
@@ -64,24 +67,22 @@ export function HandBackDialog({ request, onClose, onSuccess }: HandBackDialogPr
               <label className="mb-1 block text-sm font-medium">
                 Handed back at <span className="text-destructive">*</span>
               </label>
-              <input
-                type="datetime-local"
+              <DateTimePicker
                 value={handedBackAt}
-                onChange={(e) => setHandedBackAt(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                onValueChange={setHandedBackAt}
+                aria-label="Handed back at"
                 required
               />
             </div>
 
             <div>
               <label className="mb-1 block text-sm font-medium">Notes</label>
-              <textarea
+              <Textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={2}
                 maxLength={500}
                 placeholder="Handback notes (optional)"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
 
@@ -106,7 +107,7 @@ export function HandBackDialog({ request, onClose, onSuccess }: HandBackDialogPr
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

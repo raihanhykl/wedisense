@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Input, Textarea } from "@/components/ui/input";
 import { smsErrorMessage } from "@/lib/sms/client";
 import { apiPut } from "@/lib/api";
 
@@ -49,39 +51,35 @@ export function EditDetailsDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-md rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent>
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">Edit unit details</h2>
+          <DialogTitle>Edit unit details</DialogTitle>
         </div>
         <form onSubmit={(e) => void handleSubmit(e)}>
           <div className="space-y-4 p-5">
             <div>
               <label className="mb-1 block text-sm font-medium">License plate (optional)</label>
-              <input
-                type="text"
+              <Input
                 value={licensePlate}
                 onChange={(e) => setLicensePlate(e.target.value)}
                 placeholder="e.g. B 1234 ABC"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Engine number (optional)</label>
-              <input
-                type="text"
+              <Input
                 value={engineNumber}
                 onChange={(e) => setEngineNumber(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 font-mono text-sm"
+                className="font-mono"
               />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Notes (optional)</label>
-              <textarea
+              <Textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={3}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
@@ -104,7 +102,7 @@ export function EditDetailsDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

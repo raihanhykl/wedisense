@@ -2,6 +2,11 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { DateTimePicker } from "@/components/ui/date-picker";
+import { SelectField } from "@/components/ui/select-field";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/input";
 import { newIdempotencyKey, smsPut, smsErrorMessage } from "@/lib/sms/client";
 import { nowDateTimeInputValue, wibDateTimeInputToIso, type VehicleCondition } from "@/lib/sms/labels";
 import type { ShowLoanRow } from "@/lib/sms/show-loans-types";
@@ -74,10 +79,10 @@ export function ReturnShowUnitDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-lg rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent className="max-w-lg">
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">Record show unit return</h2>
+          <DialogTitle>Record show unit return</DialogTitle>
           <p className="mt-0.5 text-sm text-muted-foreground font-mono">{unitVin}</p>
         </div>
 
@@ -86,12 +91,11 @@ export function ReturnShowUnitDialog({
             {/* Return date */}
             <div>
               <label className="mb-1 block text-sm font-medium">Returned at (WIB)</label>
-              <input
-                type="datetime-local"
+              <DateTimePicker
                 value={returnedAt}
+                onValueChange={setReturnedAt}
                 max={nowDateTimeInputValue()}
-                onChange={(e) => setReturnedAt(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                aria-label="Returned at (WIB)"
               />
               <p className="mt-0.5 text-xs text-muted-foreground">Defaults to now. Cannot be in the future.</p>
             </div>
@@ -101,29 +105,19 @@ export function ReturnShowUnitDialog({
               <label className="mb-1 block text-sm font-medium">
                 Condition <span className="text-destructive">*</span>
               </label>
-              <select
-                required
+              <SelectField
                 value={condition}
-                onChange={(e) => setCondition(e.target.value as VehicleCondition)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-              >
-                {CONDITION_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(value) => setCondition(value as VehicleCondition)}
+                options={CONDITION_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
+                aria-label="Condition"
+                required
+              />
             </div>
 
             {/* Has findings */}
             <div>
               <label className="flex cursor-pointer items-center gap-3">
-                <input
-                  type="checkbox"
-                  checked={hasFindings}
-                  onChange={(e) => setHasFindings(e.target.checked)}
-                  className="h-4 w-4 rounded border-gray-300 text-primary"
-                />
+                <Checkbox checked={hasFindings} onCheckedChange={setHasFindings} />
                 <span className="text-sm font-medium">Unit has findings / damage</span>
               </label>
               {hasFindings && (
@@ -139,7 +133,7 @@ export function ReturnShowUnitDialog({
                 <label className="mb-1 block text-sm font-medium">
                   Describe the findings <span className="text-destructive">*</span>
                 </label>
-                <textarea
+                <Textarea
                   required
                   minLength={3}
                   maxLength={1000}
@@ -147,7 +141,6 @@ export function ReturnShowUnitDialog({
                   value={findings}
                   onChange={(e) => setFindings(e.target.value)}
                   placeholder="Describe what was found on the unit…"
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
                 />
                 <p className="mt-0.5 text-xs text-muted-foreground">{findings.length} / 1000</p>
               </div>
@@ -156,12 +149,11 @@ export function ReturnShowUnitDialog({
             {/* Notes */}
             <div>
               <label className="mb-1 block text-sm font-medium">Notes (optional)</label>
-              <textarea
+              <Textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={2}
                 placeholder="Optional notes…"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
 
@@ -187,7 +179,7 @@ export function ReturnShowUnitDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

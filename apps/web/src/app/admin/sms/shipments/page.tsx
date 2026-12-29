@@ -1,12 +1,20 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { apiGetPaginated, type PaginationMeta } from "@/lib/api";
-import { smsErrorMessage } from "@/lib/sms/client";
+import { useRouter } from "next/navigation";
 import { formatBusinessDate, formatDate } from "@/lib/sms/labels";
-import { useShowroom, ShowroomSwitcher } from "@/components/sms/showroom-context";
+import { DateRangePicker } from "@/components/ui/date-picker";
+import {
+  ListPagination,
+  ListTabs,
+  ListToolbar,
+  SortHeader,
+  type SortChoice,
+} from "@/components/sms/list-controls";
+import { useShowroom } from "@/components/sms/showroom-context";
+import { useListParams } from "@/hooks/use-list-params";
+import { useOnShowroomChange, useSmsList } from "@/hooks/use-sms-list";
 import { ShipmentProgressBar } from "@/components/sms/shipment-progress-bar";
 import { SMS_PERMISSIONS } from "@wedisense/shared";
 import type { ShipmentListItem } from "@/lib/sms/shipments-types";
@@ -19,71 +27,42 @@ const STATE_TABS: { value: ShipmentState; label: string }[] = [
   { value: "all", label: "All" },
 ];
 
+const DEFAULTS = {
+  state: "open",
+  search: "",
+  dateFrom: "",
+  dateTo: "",
+  sortBy: "createdAt",
+  sortOrder: "desc",
+  page: "1",
+};
+
+const SORT_CHOICES: SortChoice[] = [
+  { label: "Newest first", sortBy: "createdAt", sortOrder: "desc" },
+  { label: "Oldest first", sortBy: "createdAt", sortOrder: "asc" },
+  { label: "Dispatched, latest first", sortBy: "dispatchDate", sortOrder: "desc" },
+  { label: "Dispatched, earliest first", sortBy: "dispatchDate", sortOrder: "asc" },
+  { label: "Batch, A–Z", sortBy: "batchNumber", sortOrder: "asc" },
+  { label: "Batch, Z–A", sortBy: "batchNumber", sortOrder: "desc" },
+];
+
 function ShipmentsInner() {
   const { showroom, can } = useShowroom();
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const { params, setParams } = useListParams(DEFAULTS);
+  const state = STATE_TABS.find((t) => t.value === params.state)?.value ?? "open";
+  const { search, dateFrom, dateTo } = params;
+  const isFiltered = Boolean(search || dateFrom || dateTo);
 
-  const urlState = searchParams.get("state");
-  const initState: ShipmentState =
-    urlState === "complete" || urlState === "open" || urlState === "all" ? urlState : "open";
-
-  const [state, setState] = useState<ShipmentState>(initState);
-  const [searchInput, setSearchInput] = useState(searchParams.get("search") ?? "");
-  const [search, setSearch] = useState(searchInput);
-  const [page, setPage] = useState(1);
-
-  const [shipments, setShipments] = useState<ShipmentListItem[]>([]);
-  const [meta, setMeta] = useState<PaginationMeta>({ page: 1, limit: 20, total: 0, totalPages: 1 });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (searchInput === search) return;
-    debounceRef.current = setTimeout(() => {
-      setSearch(searchInput);
-      setPage(1);
-    }, 300);
-    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
-  }, [searchInput, search]);
-
-  const load = useCallback(async () => {
-    if (!showroom) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const { data, meta: m } = await apiGetPaginated<ShipmentListItem[]>(
-        "/api/sms/shipments",
-        {
-          destinationLocationId: showroom.id,
-          state,
-          search: search || undefined,
-          page,
-          limit: 20,
-        },
-      );
-      setShipments(data);
-      setMeta(m);
-    } catch (err) {
-      setError(smsErrorMessage(err, "Failed to load shipments."));
-    } finally {
-      setLoading(false);
-    }
-  }, [showroom, state, search, page]);
-
-  useEffect(() => { void load(); }, [load]);
-
-  // Update URL without navigation
-  useEffect(() => {
-    const params = new URLSearchParams();
-    params.set("state", state);
-    if (search) params.set("search", search);
-    if (page > 1) params.set("page", String(page));
-    router.replace(`/admin/sms/shipments?${params.toString()}`, { scroll: false });
-  }, [state, search, page, router]);
+  const { rows: shipments, meta, loading, isUpdating, error } = useSmsList<ShipmentListItem>(
+    "/api/sms/shipments",
+    { ...params, state, destinationLocationId: showroom?.id },
+    { scope: `${showroom?.id}:${state}`, errorText: "Failed to load shipments." },
+  );
+  useOnShowroomChange(
+    showroom?.id,
+    useCallback(() => setParams({}), [setParams]),
+  );
 
   const canImport = can(SMS_PERMISSIONS.RECEIVING_MANAGE);
 
@@ -93,7 +72,6 @@ function ShipmentsInner() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-xl font-bold tracking-tight">Shipments</h1>
-          <ShowroomSwitcher />
         </div>
         {canImport && (
           <Link
@@ -106,41 +84,30 @@ function ShipmentsInner() {
         )}
       </div>
 
-      {/* Filters */}
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        {/* State tabs */}
-        <div
-          role="tablist"
-          aria-label="Filter by state"
-          className="inline-flex rounded-md border bg-card p-0.5"
-        >
-          {STATE_TABS.map((t) => (
-            <button
-              key={t.value}
-              type="button"
-              role="tab"
-              aria-selected={state === t.value}
-              onClick={() => { setState(t.value); setPage(1); }}
-              className={
-                state === t.value
-                  ? "rounded-sm px-3 py-1 text-xs font-medium bg-primary text-primary-foreground"
-                  : "rounded-sm px-3 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
-              }
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Search */}
-        <input
-          type="search"
-          placeholder="Search batch or delivery note…"
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-          className="h-9 w-full max-w-xs rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+      <ListTabs
+        label="Shipment state"
+        tabs={STATE_TABS}
+        value={state}
+        onChange={(value) => setParams({ state: value })}
+      />
+      <ListToolbar
+        search={search}
+        onSearch={(value) => setParams({ search: value })}
+        searchPlaceholder="Search batch or delivery note"
+        busy={isUpdating}
+        activeCount={[search, dateFrom || dateTo].filter(Boolean).length}
+        onClear={() => setParams({ search: "", dateFrom: "", dateTo: "" })}
+        sort={params}
+        sortChoices={SORT_CHOICES}
+        onSort={setParams}
+      >
+        <DateRangePicker
+          label="Dispatched"
+          value={{ from: dateFrom, to: dateTo }}
+          onValueChange={({ from, to }) => setParams({ dateFrom: from, dateTo: to })}
+          className="md:w-72"
         />
-      </div>
+      </ListToolbar>
 
       {/* Error */}
       {error && (
@@ -163,11 +130,13 @@ function ShipmentsInner() {
         <div className="rounded-lg border bg-card p-8 text-center">
           <p className="text-sm font-medium">No shipments found</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            {state === "open"
-              ? "No open shipments for this showroom. Import a manifest to start receiving."
-              : "No shipments match your search."}
+            {isFiltered
+              ? "No shipments match these filters."
+              : state === "open"
+                ? "No open shipments for this showroom. Import a manifest to start receiving."
+                : "No shipments for this showroom yet."}
           </p>
-          {canImport && state === "open" && (
+          {canImport && state === "open" && !isFiltered && (
             <Link
               href="/admin/sms/shipments/import"
               className="mt-4 inline-block rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
@@ -185,10 +154,10 @@ function ShipmentsInner() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b bg-muted/40">
-                  <th className="px-4 py-3 text-left font-medium">Batch</th>
+                  <SortHeader column="batchNumber" sort={params} onSort={setParams}>Batch</SortHeader>
                   <th className="px-4 py-3 text-left font-medium">Delivery note</th>
-                  <th className="px-4 py-3 text-left font-medium">Dispatched</th>
-                  <th className="px-4 py-3 text-left font-medium">Created</th>
+                  <SortHeader column="dispatchDate" sort={params} onSort={setParams}>Dispatched</SortHeader>
+                  <SortHeader column="createdAt" sort={params} onSort={setParams}>Created</SortHeader>
                   <th className="px-4 py-3 text-left font-medium min-w-[200px]">Progress</th>
                 </tr>
               </thead>
@@ -247,32 +216,7 @@ function ShipmentsInner() {
             ))}
           </div>
 
-          {/* Pagination */}
-          {meta.totalPages > 1 && (
-            <div className="mt-4 flex items-center justify-between gap-3 text-sm">
-              <span className="text-muted-foreground">
-                Page {meta.page} of {meta.totalPages} · {meta.total} shipments
-              </span>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={meta.page <= 1}
-                  className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-accent disabled:opacity-40"
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPage((p) => Math.min(meta.totalPages, p + 1))}
-                  disabled={meta.page >= meta.totalPages}
-                  className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-accent disabled:opacity-40"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          )}
+          <ListPagination meta={meta} onPage={(page) => setParams({ page })} />
         </>
       )}
     </div>

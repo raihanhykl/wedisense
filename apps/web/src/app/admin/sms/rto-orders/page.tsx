@@ -6,14 +6,24 @@
  * and finished contracts.
  */
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
-import { apiGetPaginated, type PaginationMeta } from "@/lib/api";
-import { smsErrorMessage } from "@/lib/sms/client";
 import { formatBusinessDate, formatDate, variantLabel, RTO_OUTCOME_LABEL } from "@/lib/sms/labels";
-import { useShowroom, ShowroomSwitcher } from "@/components/sms/showroom-context";
+import { Checkbox } from "@/components/ui/checkbox";
+import { DateRangePicker } from "@/components/ui/date-picker";
+import {
+  ListPagination,
+  ListTabs,
+  ListToolbar,
+  SalesFilter,
+  SortHeader,
+  type Sort,
+  type SortChoice,
+} from "@/components/sms/list-controls";
+import { useShowroom } from "@/components/sms/showroom-context";
+import { useListParams } from "@/hooks/use-list-params";
+import { useOnShowroomChange, useSmsList } from "@/hooks/use-sms-list";
 import { HandoverRtoDialog } from "@/components/sms/rto/handover-rto-dialog";
 import { ChangePickupDateDialog } from "@/components/sms/rto/change-pickup-date-dialog";
 import { CancelLineDialog } from "@/components/sms/orders/cancel-line-dialog";
@@ -25,12 +35,12 @@ const TABS = ["waiting", "active", "awaiting-closure", "closed"] as const;
 type TabKey = (typeof TABS)[number];
 type ContractTab = Exclude<TabKey, "waiting">;
 
-const TAB_LABEL: Record<TabKey, string> = {
-  waiting: "Waiting for pickup",
-  active: "Active",
-  "awaiting-closure": "Awaiting closure",
-  closed: "Closed",
-};
+const TAB_CHOICES: Array<{ value: TabKey; label: string }> = [
+  { value: "waiting", label: "Waiting for pickup" },
+  { value: "active", label: "Active" },
+  { value: "awaiting-closure", label: "Awaiting closure" },
+  { value: "closed", label: "Closed" },
+];
 
 const CONTRACT_STATUS: Record<ContractTab, string> = {
   active: "active",
@@ -45,15 +55,50 @@ const EMPTY_TEXT: Record<TabKey, string> = {
   closed: "No closed RTO contracts yet.",
 };
 
-type ListData =
-  | { tab: "waiting"; rows: RtoBookingRow[]; meta: PaginationMeta }
-  | { tab: ContractTab; rows: RtoContractListItem[]; meta: PaginationMeta };
-
 type DialogState = { kind: "handover" | "change-date" | "cancel"; booking: RtoBookingRow };
 
 function contractVariant(row: RtoContractListItem): string {
   const { modelName, variantName, color } = row.unit.variant;
   return `${modelName} · ${variantName} · ${color}`;
+}
+
+// ── Search, filters, sorting ───────────────────────────────────────────
+
+/** The sort is "" for the tab's own default: the two lists sort by different columns. */
+const DEFAULTS = {
+  tab: "waiting",
+  search: "",
+  salesUserId: "",
+  dateFrom: "",
+  dateTo: "",
+  overdue: "",
+  sortBy: "",
+  sortOrder: "",
+  page: "1",
+};
+
+const CLEARED = { search: "", salesUserId: "", dateFrom: "", dateTo: "", overdue: "" };
+
+const BOOKING_SORTS: SortChoice[] = [
+  { label: "Pickup, soonest first", sortBy: "plannedHandoverDate", sortOrder: "asc" },
+  { label: "Pickup, latest first", sortBy: "plannedHandoverDate", sortOrder: "desc" },
+  { label: "Customer, A–Z", sortBy: "customerName", sortOrder: "asc" },
+  { label: "Customer, Z–A", sortBy: "customerName", sortOrder: "desc" },
+];
+
+const CONTRACT_SORTS: SortChoice[] = [
+  { label: "Newest first", sortBy: "createdAt", sortOrder: "desc" },
+  { label: "Contract start, latest first", sortBy: "startDate", sortOrder: "desc" },
+  { label: "Contract start, earliest first", sortBy: "startDate", sortOrder: "asc" },
+  { label: "Customer, A–Z", sortBy: "customerName", sortOrder: "asc" },
+  { label: "Customer, Z–A", sortBy: "customerName", sortOrder: "desc" },
+  { label: "Contract number, A–Z", sortBy: "contractNumber", sortOrder: "asc" },
+  { label: "Contract number, Z–A", sortBy: "contractNumber", sortOrder: "desc" },
+];
+
+interface SortProps {
+  sort: Sort;
+  onSort: (sort: Sort) => void;
 }
 
 // ── Waiting for pickup ─────────────────────────────────────────────────
@@ -124,7 +169,9 @@ function BookingList({
   rows,
   canManageAt,
   onOpen,
-}: {
+  sort,
+  onSort,
+}: SortProps & {
   rows: RtoBookingRow[];
   canManageAt: (showroomId: string) => boolean;
   onOpen: (dialog: DialogState) => void;
@@ -159,8 +206,8 @@ function BookingList({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/50">
-              <th className="px-4 py-3 text-left font-medium">Planned pickup</th>
-              <th className="px-4 py-3 text-left font-medium">Customer</th>
+              <SortHeader column="plannedHandoverDate" sort={sort} onSort={onSort}>Planned pickup</SortHeader>
+              <SortHeader column="customerName" sort={sort} onSort={onSort}>Customer</SortHeader>
               <th className="px-4 py-3 text-left font-medium">Unit</th>
               <th className="px-4 py-3 text-left font-medium">Sales</th>
               <th className="px-4 py-3 text-left font-medium">Booked</th>
@@ -222,7 +269,12 @@ function Outcome({ row }: { row: RtoContractListItem }) {
   return <>{RTO_OUTCOME_LABEL[row.outcome] ?? row.outcome}</>;
 }
 
-function ContractList({ tab, rows }: { tab: ContractTab; rows: RtoContractListItem[] }) {
+function ContractList({
+  tab,
+  rows,
+  sort,
+  onSort,
+}: SortProps & { tab: ContractTab; rows: RtoContractListItem[] }) {
   return (
     <>
       <div className="space-y-2 lg:hidden">
@@ -256,8 +308,8 @@ function ContractList({ tab, rows }: { tab: ContractTab; rows: RtoContractListIt
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/50">
-              <th className="px-4 py-3 text-left font-medium">Contract</th>
-              <th className="px-4 py-3 text-left font-medium">Customer</th>
+              <SortHeader column="contractNumber" sort={sort} onSort={onSort}>Contract</SortHeader>
+              <SortHeader column="customerName" sort={sort} onSort={onSort}>Customer</SortHeader>
               <th className="px-4 py-3 text-left font-medium">Unit</th>
               <th className="px-4 py-3 text-left font-medium">Sales</th>
               <th className="px-4 py-3 text-left font-medium">{MILESTONE_HEADING[tab]}</th>
@@ -291,70 +343,47 @@ function ContractList({ tab, rows }: { tab: ContractTab; rows: RtoContractListIt
 
 function RtoOrdersInner() {
   const { showroom, can, canAt } = useShowroom();
-  const router = useRouter();
-  const searchParams = useSearchParams();
+  const { params, setParams } = useListParams(DEFAULTS);
+  const tab = TABS.find((t) => t === params.tab) ?? "waiting";
+  const isWaiting = tab === "waiting";
+  const { search, salesUserId, dateFrom, dateTo, overdue, page } = params;
 
-  const urlTab = searchParams.get("tab");
-  const [tab, setTab] = useState<TabKey>(TABS.find((t) => t === urlTab) ?? "waiting");
-  const [searchInput, setSearchInput] = useState(searchParams.get("search") ?? "");
-  const [search, setSearch] = useState(searchInput.trim());
-  const [page, setPage] = useState(1);
+  const sorts = isWaiting ? BOOKING_SORTS : CONTRACT_SORTS;
+  const sort: Sort =
+    sorts.find((s) => s.sortBy === params.sortBy && s.sortOrder === params.sortOrder) ??
+    (sorts[0] as SortChoice);
 
-  const [list, setList] = useState<ListData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
   const [dialog, setDialog] = useState<DialogState | null>(null);
 
-  const showroomId = showroom?.id;
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setSearch(searchInput.trim());
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchInput]);
-
-  // A page number only makes sense for the list it was chosen on.
-  useEffect(() => {
-    setPage(1);
-  }, [search, showroomId]);
-
-  useEffect(() => {
-    const qs = new URLSearchParams();
-    if (tab !== "waiting") qs.set("tab", tab);
-    if (search) qs.set("search", search);
-    const query = qs.toString();
-    router.replace(query ? `?${query}` : "/admin/sms/rto-orders", { scroll: false });
-  }, [router, tab, search]);
-
-  useEffect(() => {
-    if (!showroomId) return;
-    // Ignore an answer that arrives after the tab or search has moved on.
-    let stale = false;
-    setError(null);
-    const params = { showroomId, search: search || undefined, page, limit: 20 };
-    void (async () => {
-      try {
-        if (tab === "waiting") {
-          const res = await apiGetPaginated<RtoBookingRow[]>("/api/sms/rto-bookings", params);
-          if (!stale) setList({ tab, rows: res.data, meta: res.meta });
-        } else {
-          const res = await apiGetPaginated<RtoContractListItem[]>("/api/sms/rto-contracts", {
-            ...params,
-            status: CONTRACT_STATUS[tab],
-          });
-          if (!stale) setList({ tab, rows: res.data, meta: res.meta });
-        }
-      } catch (err) {
-        if (stale) return;
-        setList(null);
-        setError(smsErrorMessage(err, "Failed to load RTO orders."));
-      }
-    })();
-    return () => {
-      stale = true;
-    };
-  }, [showroomId, tab, search, page, reloadKey]);
+  const query = {
+    showroomId: showroom?.id,
+    search,
+    salesUserId,
+    dateFrom,
+    dateTo,
+    sortBy: sort.sortBy,
+    sortOrder: sort.sortOrder,
+    page,
+  };
+  const options = {
+    scope: `${showroom?.id}:${tab}`,
+    errorText: "Failed to load RTO orders.",
+  };
+  const bookings = useSmsList<RtoBookingRow>(
+    "/api/sms/rto-bookings",
+    { ...query, overdue },
+    { ...options, enabled: isWaiting },
+  );
+  const contracts = useSmsList<RtoContractListItem>(
+    "/api/sms/rto-contracts",
+    { ...query, status: isWaiting ? undefined : CONTRACT_STATUS[tab] },
+    { ...options, enabled: !isWaiting },
+  );
+  const { rows, meta, loading, isUpdating, error } = isWaiting ? bookings : contracts;
+  useOnShowroomChange(
+    showroom?.id,
+    useCallback(() => setParams({}), [setParams]),
+  );
 
   const canManageAt = useCallback(
     (id: string) => canAt("sms-rto:manage", id),
@@ -363,18 +392,14 @@ function RtoOrdersInner() {
 
   if (!showroom) return null;
 
-  const handleTabChange = (next: TabKey) => {
-    setTab(next);
-    setPage(1);
-  };
-
   const handleSuccess = () => {
     setDialog(null);
-    setReloadKey((k) => k + 1);
+    bookings.reload();
   };
 
-  // Rows of another tab are never shown under this tab's heading.
-  const shown = list?.tab === tab ? list : null;
+  const activeCount = [search, salesUserId, dateFrom || dateTo, isWaiting && overdue].filter(
+    Boolean,
+  ).length;
 
   return (
     <div className="p-4 md:p-6" data-tour="sms-rto-orders-page">
@@ -382,7 +407,6 @@ function RtoOrdersInner() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-bold tracking-tight sm:text-2xl">RTO Orders</h1>
-            <ShowroomSwitcher />
           </div>
           <p className="mt-0.5 text-sm text-muted-foreground">
             Rent-to-own bookings and contracts
@@ -399,79 +423,74 @@ function RtoOrdersInner() {
         )}
       </div>
 
-      <div className="mb-4 flex overflow-x-auto rounded-lg border bg-card">
-        {TABS.map((key) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => handleTabChange(key)}
-            aria-pressed={tab === key}
-            className={`whitespace-nowrap px-4 py-2.5 text-sm font-medium transition-colors ${
-              tab === key
-                ? "border-b-2 border-primary text-primary"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {TAB_LABEL[key]}
-          </button>
-        ))}
-      </div>
-
-      <input
-        type="search"
-        value={searchInput}
-        onChange={(e) => setSearchInput(e.target.value)}
-        placeholder={tab === "waiting" ? "Search customer or VIN" : "Search customer, VIN or contract number"}
-        aria-label="Search RTO orders"
-        maxLength={255}
-        className="mb-4 w-full max-w-md rounded-md border bg-background px-3 py-2 text-sm"
+      <ListTabs
+        label="RTO orders"
+        tabs={TAB_CHOICES}
+        value={tab}
+        // Dates and sorting mean something else on another tab.
+        onChange={(value) =>
+          setParams({ tab: value, dateFrom: "", dateTo: "", overdue: "", sortBy: "", sortOrder: "" })
+        }
       />
+      <ListToolbar
+        search={search}
+        onSearch={(value) => setParams({ search: value })}
+        searchPlaceholder={
+          isWaiting ? "Search customer or VIN" : "Search customer, VIN or contract number"
+        }
+        busy={isUpdating}
+        activeCount={activeCount}
+        onClear={() => setParams(CLEARED)}
+        sort={sort}
+        sortChoices={sorts}
+        onSort={setParams}
+      >
+        <SalesFilter value={salesUserId} onChange={(id) => setParams({ salesUserId: id })} />
+        <DateRangePicker
+          label={isWaiting ? "Planned pickup" : "Contract start"}
+          future={isWaiting}
+          value={{ from: dateFrom, to: dateTo }}
+          onValueChange={({ from, to }) => setParams({ dateFrom: from, dateTo: to })}
+          className="md:w-80"
+        />
+        {isWaiting && (
+          <label className="flex h-[38px] cursor-pointer items-center gap-2 rounded-md border px-3 text-sm shadow-sm">
+            <Checkbox
+              checked={overdue === "true"}
+              onCheckedChange={(checked) => setParams({ overdue: checked ? "true" : "" })}
+            />
+            Overdue only
+          </label>
+        )}
+      </ListToolbar>
 
       {error ? (
         <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {error}
         </div>
-      ) : !shown ? (
+      ) : loading ? (
         <div className="space-y-2">
           {Array.from({ length: 4 }).map((_, i) => (
             <Skeleton key={i} className="h-20 rounded-lg" />
           ))}
         </div>
-      ) : shown.rows.length === 0 ? (
+      ) : rows.length === 0 ? (
         <div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">
-          {search ? `Nothing matches “${search}” here.` : EMPTY_TEXT[tab]}
+          {activeCount > 0 ? "Nothing matches these filters." : EMPTY_TEXT[tab]}
         </div>
-      ) : shown.tab === "waiting" ? (
-        <BookingList rows={shown.rows} canManageAt={canManageAt} onOpen={setDialog} />
+      ) : isWaiting ? (
+        <BookingList
+          rows={bookings.rows}
+          canManageAt={canManageAt}
+          onOpen={setDialog}
+          sort={sort}
+          onSort={setParams}
+        />
       ) : (
-        <ContractList tab={shown.tab} rows={shown.rows} />
+        <ContractList tab={tab} rows={contracts.rows} sort={sort} onSort={setParams} />
       )}
 
-      {shown && shown.meta.totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-between gap-3 text-sm text-muted-foreground">
-          <span>
-            Page {page} of {shown.meta.totalPages}
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-              className="rounded-md border px-3 py-1.5 hover:bg-accent disabled:opacity-50"
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              disabled={page >= shown.meta.totalPages}
-              onClick={() => setPage((p) => p + 1)}
-              className="rounded-md border px-3 py-1.5 hover:bg-accent disabled:opacity-50"
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      )}
+      <ListPagination meta={meta} onPage={(value) => setParams({ page: value })} />
 
       {dialog?.kind === "handover" && (
         <HandoverRtoDialog

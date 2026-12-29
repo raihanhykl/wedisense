@@ -2,6 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { SelectField } from "@/components/ui/select-field";
+import { Textarea } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { newIdempotencyKey, smsPost, smsErrorMessage, isConflict } from "@/lib/sms/client";
 import { todayInputValue } from "@/lib/sms/labels";
 import { apiGet } from "@/lib/api";
@@ -79,10 +83,10 @@ export function ShipmentDamageDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-md rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent>
         <div className="border-b px-6 py-4">
-          <h2 className="text-base font-semibold">Unit arrived damaged</h2>
+          <DialogTitle>Unit arrived damaged</DialogTitle>
           <p className="mt-0.5 font-mono text-sm text-muted-foreground break-all">{line.vin}</p>
         </div>
 
@@ -93,18 +97,17 @@ export function ShipmentDamageDialog({
               <label className="text-sm font-medium">
                 Variant <span className="text-destructive">*</span>
               </label>
-              <select
+              <SelectField
                 value={variantId}
-                onChange={(e) => setVariantId(e.target.value)}
-                className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              >
-                <option value="">— select variant —</option>
-                {variants.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.model.name} · {v.name} · {v.color}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setVariantId}
+                options={variants.map((v) => ({
+                  value: v.id,
+                  label: `${v.model.name} · ${v.name} · ${v.color}`,
+                }))}
+                placeholder="— select variant —"
+                aria-label="Variant"
+                className="mt-1"
+              />
             </div>
           )}
 
@@ -113,12 +116,12 @@ export function ShipmentDamageDialog({
             <label className="text-sm font-medium">
               Damage description <span className="text-destructive">*</span>
             </label>
-            <textarea
+            <Textarea
               value={damageNotes}
               onChange={(e) => setDamageNotes(e.target.value)}
               rows={3}
               placeholder="Describe the damage observed on the unit"
-              className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="mt-1"
             />
           </div>
 
@@ -126,12 +129,12 @@ export function ShipmentDamageDialog({
           <div>
             <label className="text-sm font-medium">
               Date received
-              <input
-                type="date"
+              <DatePicker
                 value={eventDate}
+                onValueChange={setEventDate}
                 max={todayInputValue()}
-                onChange={(e) => setEventDate(e.target.value)}
-                className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                aria-label="Event date"
+                className="mt-1"
               />
             </label>
           </div>
@@ -162,7 +165,7 @@ export function ShipmentDamageDialog({
             {submitting ? "Recording…" : "Mark as damaged"}
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

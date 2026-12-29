@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { DatePicker } from "@/components/ui/date-picker";
 import { apiPut } from "@/lib/api";
 import { smsErrorMessage } from "@/lib/sms/client";
 import { maxPlannedPickupDate, todayInputValue } from "@/lib/sms/labels";
@@ -49,10 +51,10 @@ export function ChangePickupDateDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-md rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent>
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">Change pickup date</h2>
+          <DialogTitle>Change pickup date</DialogTitle>
           <p className="mt-0.5 text-sm text-muted-foreground">
             {customerName} · <span className="font-mono">{vin}</span>
           </p>
@@ -63,15 +65,14 @@ export function ChangePickupDateDialog({
               <label htmlFor="rto-new-pickup-date" className="mb-1 block text-sm font-medium">
                 Planned pickup date <span className="text-destructive">*</span>
               </label>
-              <input
-                id="rto-new-pickup-date"
-                type="date"
-                required
+              <DatePicker
                 value={date}
+                onValueChange={setDate}
                 min={today}
                 max={maxPlannedPickupDate()}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                id="rto-new-pickup-date"
+                aria-label="Planned pickup date"
+                required
               />
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
@@ -93,7 +94,7 @@ export function ChangePickupDateDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

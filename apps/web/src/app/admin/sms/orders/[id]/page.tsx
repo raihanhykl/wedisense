@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import axios from "axios";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiGet } from "@/lib/api";
 import { newIdempotencyKey, smsPut, smsErrorMessage, toSmsError } from "@/lib/sms/client";
@@ -131,12 +133,12 @@ function RecordSaleBar({ orderId, selectedLineIds, onSuccess }: RecordSaleBarPro
       </span>
       <div className="flex items-center gap-2">
         <label className="text-xs text-muted-foreground">Sale date</label>
-        <input
-          type="date"
+        <DatePicker
           value={soldAt}
+          onValueChange={setSoldAt}
           max={todayInputValue()}
-          onChange={(e) => setSoldAt(e.target.value)}
-          className="rounded-md border bg-background px-2 py-1 text-sm"
+          aria-label="Sale date"
+          className="w-40"
         />
       </div>
       <button
@@ -266,11 +268,10 @@ function LinesTable({
                 {canManage && (
                   <td className="px-3 py-3">
                     {line.status === "BOOKED" && (
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={selectedForSale.has(line.id)}
-                        onChange={() => onToggleSale(line.id)}
-                        className="h-4 w-4 rounded border"
+                        onCheckedChange={() => onToggleSale(line.id)}
+                        aria-label={`Select ${line.unit.vin}`}
                       />
                     )}
                   </td>
@@ -438,11 +439,11 @@ function LineCard({
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
           {canManage && line.status === "BOOKED" && (
-            <input
-              type="checkbox"
+            <Checkbox
               checked={selectedForSale.has(line.id)}
-              onChange={() => onToggleSale(line.id)}
-              className="mt-0.5 h-4 w-4 rounded border"
+              onCheckedChange={() => onToggleSale(line.id)}
+              aria-label={`Select ${line.unit.vin}`}
+              className="mt-0.5"
             />
           )}
           <Link
@@ -734,18 +735,16 @@ export default function OrderDetailPage() {
       {/* Select-all for BOOKED lines */}
       {canManage && bookedLines.length > 1 && (
         <div className="mb-2 flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            id="select-all-booked"
+          <Checkbox
             checked={bookedLines.every((l) => selectedForSale.has(l.id))}
-            onChange={(e) => {
-              if (e.target.checked) {
+            onCheckedChange={(checked) => {
+              if (checked) {
                 setSelectedForSale(new Set(bookedLines.map((l) => l.id)));
               } else {
                 setSelectedForSale(new Set());
               }
             }}
-            className="h-4 w-4 rounded border"
+            id="select-all-booked"
           />
           <label htmlFor="select-all-booked" className="cursor-pointer text-muted-foreground">
             Select all booked lines

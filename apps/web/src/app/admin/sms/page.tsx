@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiGet } from "@/lib/api";
 import { smsErrorMessage } from "@/lib/sms/client";
-import { useShowroom, ShowroomSwitcher } from "@/components/sms/showroom-context";
+import { useShowroom } from "@/components/sms/showroom-context";
 import { UnitStatusBadge } from "@/components/sms/unit-status-badge";
 import type {
   DashboardSummary,
@@ -210,17 +212,16 @@ export default function SmsHomePage() {
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">My Showroom Stock</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">Track your physical units and availability</p>
         </div>
-        <ShowroomSwitcher />
       </div>
 
       {/* Search */}
       <div className="relative mb-8">
-        <input
+        <Input
           type="search"
           placeholder="Search VIN, engine number or plate (min 3 characters)"
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
-          className="w-full rounded-lg border bg-background px-4 py-3 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          className="rounded-lg px-4 py-3 shadow-sm"
           data-tour="sms-stock-search"
           autoComplete="off"
         />
@@ -328,18 +329,14 @@ export default function SmsHomePage() {
             Stock by model, variant and colour
           </h2>
           {allModels.length > 0 && (
-            <select
+            <SelectField
               value={modelFilter}
-              onChange={(e) => setModelFilter(e.target.value)}
-              className="rounded-md border bg-background px-2 py-1.5 text-sm"
-            >
-              <option value="">All models</option>
-              {allModels.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
+              onValueChange={setModelFilter}
+              options={[
+                { value: "", label: "All models" },
+                ...allModels.map(([id, name]) => ({ value: id, label: name })),
+              ]}
+            />
           )}
         </div>
 

@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/input";
 import { newIdempotencyKey, smsPut, smsErrorMessage } from "@/lib/sms/client";
 import type { CancelLineResult } from "@/lib/sms/orders-types";
 
@@ -52,10 +54,10 @@ export function CancelLineDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-md rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent>
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">Cancel booking</h2>
+          <DialogTitle>Cancel booking</DialogTitle>
           <p className="mt-0.5 font-mono text-sm text-muted-foreground">{vin}</p>
         </div>
         <form onSubmit={(e) => void handleSubmit(e)}>
@@ -64,13 +66,12 @@ export function CancelLineDialog({
               <label className="mb-1 block text-sm font-medium">
                 Reason <span className="text-destructive">*</span>
               </label>
-              <textarea
+              <Textarea
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 rows={3}
                 placeholder="Why is this booking being cancelled?"
                 maxLength={500}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
                 autoFocus
               />
               <p className="mt-1 text-xs text-muted-foreground">{reason.length}/500 characters</p>
@@ -95,7 +96,7 @@ export function CancelLineDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

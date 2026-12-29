@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { apiGet } from "@/lib/api";
 import { smsErrorMessage } from "@/lib/sms/client";
 import { formatBusinessDate, formatDate, formatDateTime } from "@/lib/sms/labels";
@@ -269,12 +271,12 @@ export default function ShipmentReceivingPage({ params }: PageProps) {
         </div>
 
         {/* VIN search */}
-        <input
+        <Input
           type="search"
           placeholder="Find by last VIN digits…"
           value={vinSearch}
           onChange={(e) => setVinSearch(e.target.value)}
-          className="h-9 w-full max-w-xs rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          className="max-w-xs"
         />
       </div>
 
@@ -313,11 +315,9 @@ export default function ShipmentReceivingPage({ params }: PageProps) {
                 <tr className="border-b bg-muted/40">
                   {canReceive && lineFilter !== "ALL" && lineFilter !== "RECEIVED_OK" && lineFilter !== "RECEIVED_DAMAGED" && lineFilter !== "DISCREPANCY" && (
                     <th className="w-10 px-3 py-3">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={allVisiblePendingSelected}
-                        onChange={toggleAll}
-                        className="h-4 w-4 rounded"
+                        onCheckedChange={toggleAll}
                         aria-label="Select all visible pending units"
                       />
                     </th>
@@ -448,11 +448,9 @@ function DesktopLineRow({
       {canReceive && showCheckbox && (
         <td className="w-10 px-3 py-3">
           {isPending && (
-            <input
-              type="checkbox"
+            <Checkbox
               checked={selected}
-              onChange={onToggle}
-              className="h-5 w-5 rounded"
+              onCheckedChange={onToggle}
               aria-label={`Select ${line.vin}`}
             />
           )}

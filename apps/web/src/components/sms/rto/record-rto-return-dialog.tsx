@@ -10,6 +10,10 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { DateTimePicker } from "@/components/ui/date-picker";
+import { SelectField } from "@/components/ui/select-field";
+import { Input, Textarea } from "@/components/ui/input";
 import { newIdempotencyKey, smsPut, smsErrorMessage } from "@/lib/sms/client";
 import {
   nowDateTimeInputValue,
@@ -80,10 +84,10 @@ export function RecordRtoReturnDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-md rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent>
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">Record RTO return</h2>
+          <DialogTitle>Record RTO return</DialogTitle>
           <p className="mt-0.5 text-sm text-muted-foreground">
             Contract <span className="font-mono font-medium">{contractNumber}</span> · VIN{" "}
             <span className="font-mono font-medium">{unitVin}</span>
@@ -126,57 +130,51 @@ export function RecordRtoReturnDialog({
               <label className="mb-1 block text-sm font-medium">
                 Returned at (WIB) <span className="text-destructive">*</span>
               </label>
-              <input
-                type="datetime-local"
-                required
+              <DateTimePicker
                 value={returnedAt}
+                onValueChange={setReturnedAt}
                 max={nowDateTimeInputValue()}
-                onChange={(e) => setReturnedAt(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                aria-label="Returned at (WIB)"
+                required
               />
             </div>
 
             {/* Condition */}
             <div>
               <label className="mb-1 block text-sm font-medium">Condition on arrival</label>
-              <select
+              <SelectField
                 value={condition}
-                onChange={(e) => setCondition(e.target.value as VehicleCondition | "")}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-              >
-                <option value="">Not specified</option>
-                {Object.entries(VEHICLE_CONDITION_LABEL).map(([val, label]) => (
-                  <option key={val} value={val}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(value) => setCondition(value as VehicleCondition | "")}
+                options={[
+                  { value: "", label: "Not specified" },
+                  ...Object.entries(VEHICLE_CONDITION_LABEL).map(([val, label]) => ({ value: val, label })),
+                ]}
+                aria-label="Condition on arrival"
+              />
             </div>
 
             {/* Odometer */}
             <div>
               <label className="mb-1 block text-sm font-medium">Odometer reading (km)</label>
-              <input
+              <Input
                 type="number"
                 min="0"
                 max="9999999"
                 value={odometer}
                 onChange={(e) => setOdometer(e.target.value)}
                 placeholder="e.g. 12500"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
 
             {/* Notes */}
             <div>
               <label className="mb-1 block text-sm font-medium">Notes (optional)</label>
-              <textarea
+              <Textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={2}
                 maxLength={2000}
                 placeholder="Optional notes about the return…"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
 
@@ -202,7 +200,7 @@ export function RecordRtoReturnDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

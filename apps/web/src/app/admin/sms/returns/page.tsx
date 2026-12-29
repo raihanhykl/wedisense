@@ -1,14 +1,21 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
-import { apiGetPaginated, type PaginationMeta } from "@/lib/api";
-import { smsErrorMessage } from "@/lib/sms/client";
 import { formatDateTime } from "@/lib/sms/labels";
-import { useShowroom, ShowroomSwitcher } from "@/components/sms/showroom-context";
+import { DateRangePicker } from "@/components/ui/date-picker";
+import {
+  ListPagination,
+  ListTabs,
+  ListToolbar,
+  SortHeader,
+  type SortChoice,
+} from "@/components/sms/list-controls";
+import { useShowroom } from "@/components/sms/showroom-context";
+import { useListParams } from "@/hooks/use-list-params";
+import { useOnShowroomChange, useSmsList } from "@/hooks/use-sms-list";
 import { DecideReturnDialog } from "@/components/sms/returns/decide-return-dialog";
 import { CustodyArrivalDialog } from "@/components/sms/returns/custody-arrival-dialog";
 import { OfficialReceiptDialog } from "@/components/sms/returns/official-receipt-dialog";
@@ -56,12 +63,12 @@ function StatusBadge({ status }: { status: string }) {
 
 type TabKey = "to-decide" | "our-requests" | "custody" | "closed";
 
-const TAB_LABELS: Record<TabKey, string> = {
-  "to-decide": "To decide",
-  "our-requests": "Our requests",
-  custody: "Custody held",
-  closed: "Closed",
-};
+const TABS: Array<{ value: TabKey; label: string }> = [
+  { value: "to-decide", label: "To decide" },
+  { value: "our-requests", label: "Our requests" },
+  { value: "custody", label: "Custody held" },
+  { value: "closed", label: "Closed" },
+];
 
 function tabToParams(
   tab: TabKey,
@@ -192,74 +199,55 @@ function ReturnCard({
 
 // ── Main page content ─────────────────────────────────────────────────
 
+const DEFAULTS = {
+  tab: "to-decide",
+  search: "",
+  dateFrom: "",
+  dateTo: "",
+  sortBy: "requestedAt",
+  sortOrder: "desc",
+  page: "1",
+};
+
+const SORT_CHOICES: SortChoice[] = [
+  { label: "Newest first", sortBy: "requestedAt", sortOrder: "desc" },
+  { label: "Oldest first", sortBy: "requestedAt", sortOrder: "asc" },
+  { label: "Request number, A–Z", sortBy: "requestNumber", sortOrder: "asc" },
+  { label: "Request number, Z–A", sortBy: "requestNumber", sortOrder: "desc" },
+];
+
 function ReturnsPageInner() {
   const { showroom, can } = useShowroom();
-  const router = useRouter();
-  const searchParams = useSearchParams();
+  const { params, setParams } = useListParams(DEFAULTS);
+  const activeTab = TABS.find((t) => t.value === params.tab)?.value ?? "to-decide";
+  const { search, dateFrom, dateTo, sortBy, sortOrder, page } = params;
+  const { rows: rows, meta, loading, isUpdating, error, reload } = useSmsList<ReturnRequestRow>(
+    "/api/sms/return-requests",
+    {
+      ...tabToParams(activeTab, showroom?.id ?? ""),
+      search,
+      dateFrom,
+      dateTo,
+      sortBy,
+      sortOrder,
+      page,
+    },
+    { scope: `${showroom?.id}:${activeTab}`, errorText: "Failed to load return requests." },
+  );
+  useOnShowroomChange(
+    showroom?.id,
+    useCallback(() => setParams({}), [setParams]),
+  );
 
-  const urlTab = (searchParams.get("tab") ?? "to-decide") as TabKey;
-  const urlPage = Number(searchParams.get("page") ?? "1");
-
-  const [activeTab, setActiveTab] = useState<TabKey>(urlTab);
-  const [page, setPage] = useState(urlPage > 0 ? urlPage : 1);
-  const [rows, setRows] = useState<ReturnRequestRow[]>([]);
-  const [meta, setMeta] = useState<PaginationMeta>({ page: 1, limit: 20, total: 0, totalPages: 1 });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogKind | null>(null);
 
   const canDecide = can("sms-returns:decide");
   const canReceive = can("sms-receiving:manage");
   const canRequest = can("sms-returns:request");
 
-  const pushUrl = useCallback(
-    (tab: TabKey, p: number, sid: string) => {
-      const qs = new URLSearchParams();
-      qs.set("tab", tab);
-      if (p > 1) qs.set("page", String(p));
-      qs.set("showroomId", sid);
-      router.replace(`?${qs.toString()}`, { scroll: false });
-    },
-    [router],
-  );
-
-  useEffect(() => {
-    if (!showroom) return;
-    pushUrl(activeTab, page, showroom.id);
-  }, [activeTab, page, showroom, pushUrl]);
-
-  const fetchRows = useCallback(async () => {
-    if (!showroom) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const params = {
-        ...tabToParams(activeTab, showroom.id),
-        page,
-        limit: 20,
-      };
-      const result = await apiGetPaginated<ReturnRequestRow[]>("/api/sms/return-requests", params);
-      setRows(result.data);
-      setMeta(result.meta);
-    } catch (err) {
-      setError(smsErrorMessage(err, "Failed to load return requests."));
-    } finally {
-      setLoading(false);
-    }
-  }, [showroom, activeTab, page]);
-
-  useEffect(() => {
-    void fetchRows();
-  }, [fetchRows]);
-
   const handleActionSuccess = () => {
     setDialog(null);
-    void fetchRows();
-  };
-
-  const handleTabChange = (tab: TabKey) => {
-    setActiveTab(tab);
-    setPage(1);
+    reload();
   };
 
   if (!showroom) return null;
@@ -271,7 +259,6 @@ function ReturnsPageInner() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Returns</h1>
-            <ShowroomSwitcher />
           </div>
           <p className="mt-0.5 text-sm text-muted-foreground">Cross-branch RTO return requests</p>
         </div>
@@ -287,23 +274,30 @@ function ReturnsPageInner() {
         )}
       </div>
 
-      {/* Tabs */}
-      <div className="mb-4 flex overflow-x-auto rounded-lg border bg-card">
-        {(["to-decide", "our-requests", "custody", "closed"] as TabKey[]).map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            onClick={() => handleTabChange(tab)}
-            className={`whitespace-nowrap px-4 py-2.5 text-sm font-medium transition-colors ${
-              activeTab === tab
-                ? "border-b-2 border-primary text-primary"
-                : "text-muted-foreground hover:text-foreground"
-            } ${tab === "custody" && activeTab !== "custody" ? "text-red-600 hover:text-red-700" : ""}`}
-          >
-            {TAB_LABELS[tab]}
-          </button>
-        ))}
-      </div>
+      <ListTabs
+        label="Return requests"
+        tabs={TABS}
+        value={activeTab}
+        onChange={(value) => setParams({ tab: value })}
+      />
+      <ListToolbar
+        search={search}
+        onSearch={(value) => setParams({ search: value })}
+        searchPlaceholder="Search request number or VIN"
+        busy={isUpdating}
+        activeCount={[search, dateFrom || dateTo].filter(Boolean).length}
+        onClear={() => setParams({ search: "", dateFrom: "", dateTo: "" })}
+        sort={params}
+        sortChoices={SORT_CHOICES}
+        onSort={setParams}
+      >
+        <DateRangePicker
+          label="Requested"
+          value={{ from: dateFrom, to: dateTo }}
+          onValueChange={({ from, to }) => setParams({ dateFrom: from, dateTo: to })}
+          className="md:w-72"
+        />
+      </ListToolbar>
 
       {error && (
         <div className="mb-4 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -338,11 +332,11 @@ function ReturnsPageInner() {
         <table className="w-full min-w-[900px] text-sm">
           <thead>
             <tr className="border-b bg-muted/50">
-              <th className="px-4 py-3 text-left font-medium">Request #</th>
+              <SortHeader column="requestNumber" sort={params} onSort={setParams}>Request #</SortHeader>
               <th className="px-4 py-3 text-left font-medium">VIN</th>
               <th className="px-4 py-3 text-left font-medium">Route</th>
               <th className="px-4 py-3 text-left font-medium">Status</th>
-              <th className="px-4 py-3 text-left font-medium">Requested</th>
+              <SortHeader column="requestedAt" sort={params} onSort={setParams}>Requested</SortHeader>
               <th className="px-4 py-3 text-left font-medium">Custody</th>
               <th className="px-4 py-3 text-left font-medium">Actions</th>
             </tr>
@@ -460,32 +454,7 @@ function ReturnsPageInner() {
         </table>
       </div>
 
-      {/* Pagination */}
-      {meta.totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-between text-sm">
-          <span className="text-muted-foreground">
-            Page {meta.page} of {meta.totalPages} ({meta.total} total)
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="rounded-md border px-3 py-1.5 text-sm disabled:opacity-50"
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              disabled={page >= meta.totalPages}
-              onClick={() => setPage((p) => p + 1)}
-              className="rounded-md border px-3 py-1.5 text-sm disabled:opacity-50"
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      )}
+      <ListPagination meta={meta} onPage={(page) => setParams({ page })} />
 
       {/* Dialogs */}
       {dialog?.type === "decide" && (
@@ -523,7 +492,7 @@ function ReturnsPageInner() {
           onSuccess={(requestNumber) => {
             toast.success(`Return request ${requestNumber} created.`);
             setDialog(null);
-            void fetchRows();
+            reload();
           }}
         />
       )}

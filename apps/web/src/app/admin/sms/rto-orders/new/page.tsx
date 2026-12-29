@@ -9,11 +9,13 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import { Input, Textarea } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiGet } from "@/lib/api";
 import { newIdempotencyKey, smsPost, toSmsError } from "@/lib/sms/client";
 import { maxPlannedPickupDate, todayInputValue } from "@/lib/sms/labels";
-import { useShowroom, ShowroomSwitcher } from "@/components/sms/showroom-context";
+import { useShowroom } from "@/components/sms/showroom-context";
 import { PeoplePicker, VinPicker } from "@/components/sms/orders/pickers";
 import type { BookingConflictDetail, PersonOption, UnitPickerResult } from "@/lib/sms/orders-types";
 import type { CreateRtoBookingResult } from "@/lib/sms/rto-types";
@@ -153,7 +155,6 @@ function NewRtoBookingInner() {
 
       <div className="mb-1 flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-bold tracking-tight sm:text-2xl">New RTO booking</h1>
-        <ShowroomSwitcher />
       </div>
       <p className="mb-5 max-w-prose text-sm text-muted-foreground">
         Hold a motorcycle for an approved RTO customer. The contract number is entered on the
@@ -177,6 +178,7 @@ function NewRtoBookingInner() {
                 value={unit}
                 excludeIds={NO_EXCLUSIONS}
                 conflict={conflict}
+                invalid={Boolean(fieldErrors.unit)}
                 onSelect={(next) =>
                   setChoice({ showroomId: showroom.id, unit: next, conflict: null })
                 }
@@ -188,9 +190,8 @@ function NewRtoBookingInner() {
               <label htmlFor="rto-customer-name" className="mb-1 block text-sm font-medium">
                 Customer name <span className="text-destructive">*</span>
               </label>
-              <input
+              <Input
                 id="rto-customer-name"
-                type="text"
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="Full name"
@@ -216,14 +217,14 @@ function NewRtoBookingInner() {
               <label htmlFor="rto-planned-date" className="mb-1 block text-sm font-medium">
                 Planned pickup date <span className="text-destructive">*</span>
               </label>
-              <input
-                id="rto-planned-date"
-                type="date"
+              <DatePicker
                 value={plannedDate}
+                onValueChange={setPlannedDate}
                 min={todayInputValue()}
                 max={maxPlannedPickupDate()}
-                onChange={(e) => setPlannedDate(e.target.value)}
-                className={`w-full rounded-md border bg-background px-3 py-2 text-sm ${fieldErrors.plannedDate ? "border-destructive" : ""}`}
+                id="rto-planned-date"
+                aria-label="Planned pickup date"
+                invalid={Boolean(fieldErrors.plannedDate)}
               />
               <FieldError message={fieldErrors.plannedDate} />
               <p className="mt-1 text-xs text-muted-foreground">
@@ -241,40 +242,36 @@ function NewRtoBookingInner() {
                 <label htmlFor="rto-customer-phone" className="mb-1 block text-sm font-medium">
                   Customer phone
                 </label>
-                <input
+                <Input
                   id="rto-customer-phone"
                   type="tel"
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
                   placeholder="e.g. 081234567890"
                   maxLength={50}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
                 />
               </div>
               <div>
                 <label htmlFor="rto-customer-id" className="mb-1 block text-sm font-medium">
                   Customer ID number
                 </label>
-                <input
+                <Input
                   id="rto-customer-id"
-                  type="text"
                   value={customerIdNumber}
                   onChange={(e) => setCustomerIdNumber(e.target.value)}
                   placeholder="KTP / identity number"
                   maxLength={100}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
                 />
               </div>
             </div>
             <div>
               <label htmlFor="rto-notes" className="mb-1 block text-sm font-medium">Notes</label>
-              <textarea
+              <Textarea
                 id="rto-notes"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={2}
                 maxLength={2000}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
           </div>
