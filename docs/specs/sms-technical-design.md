@@ -19,7 +19,7 @@ Disusun dari tiga rancangan independen, diuji empat reviewer terhadap skenario A
 |---|---|---|
 | Penamaan entitas | Prefix `Sms` di model Prisma; prefix `sms_` di tabel; prefix `Sms` di enum | konsistensi modul, tidak ada tumbukan dengan AMS |
 | Produk | Wedison EV sendiri (contoh: model "Athena", varian "Extended") | Wedison bukan distributor Honda |
-| Pemisahan Order/RTO | `SmsOrder`+`SmsOrderLine` untuk booking/jual, `SmsRtoContract` untuk setiap periode RTO | dua konsep berbeda dengan lifecycle berbeda |
+| Pemisahan Order/RTO | `SmsOrder`+`SmsOrderLine` untuk booking (SPK maupun RTO, dibedakan `kind`) dan penjualan, `SmsRtoContract` untuk setiap periode RTO | dua konsep berbeda dengan lifecycle berbeda |
 | Invariant satu aktif per VIN | `SmsUnit.activeOrderLineId`, `openRtoContractId`, `openReturnRequestId` nullable @unique FK | Prisma null-unique enforces "paling banyak satu" tanpa raw SQL |
 | Predicate fisik | `physicalLocationId = L` tanpa IN-list status | invariant di kolom physicalLocationId sendiri; null saat unit di luar |
 | Pure reducer | `unit-state.ts`: `applyEvent(state, event) → newState \| InvalidTransition` | DB-free unit tests, replay verification, audit trail gratis |
@@ -214,7 +214,8 @@ Append-only. **Dijaga trigger `BEFORE UPDATE OR DELETE` (approval gate, lihat §
 |---|---|---|
 | id | String UUID PK | |
 | showroomId | UUID FK→Location | |
-| spkNumber | String | DIKETIK admin dari kertas SPK |
+| kind | SmsOrderKind | `SALE` (default) atau `RTO` |
+| spkNumber | String? | DIKETIK admin dari kertas SPK. Wajib untuk `SALE`, selalu NULL untuk `RTO` |
 | salesUserId | UUID FK→User? | Pegawai; login opsional |
 | customerName | String | Snapshot customer |
 | customerPhone | String? | |
@@ -233,7 +234,8 @@ Append-only. **Dijaga trigger `BEFORE UPDATE OR DELETE` (approval gate, lihat §
 | unitId | UUID FK→SmsUnit | onDelete: Restrict |
 | status | SmsOrderLineStatus | Default BOOKED |
 | bookedAt | DateTime | |
-| followUpAt | DateTime? | Pengingat tindak lanjut |
+| followUpAt | DateTime? | Pengingat tindak lanjut (hanya `SALE`) |
+| plannedHandoverDate | DATE? | Rencana tanggal ambil (hanya `RTO`); NULL hanya untuk saldo awal tanpa tanggal |
 | soldAt | DateTime? | |
 | pickedUpAt / pickedUpByUserId | nullable | |
 | receiverName / handoverReference | String? | Saat konfirmasi pengambilan |
@@ -438,7 +440,7 @@ stateDiagram-v2
 | Konfirmasi diambil | status=SOLD_PENDING_PICKUP | status=PICKED_UP; physicalLocationId=null; clear activeOrderLineId | `sms-orders:manage` di unit.physicalLocationId |
 | Terima retur penjualan (fisik) | status IN (SOLD_PENDING_PICKUP, PICKED_UP); dibuka dari penjualan asal | status=INSPECTION; physicalLocationId=showroom penerima; order line mencatat returnReceivedAt, alasan, kondisi; `activeOrderLineId` di-set kembali ke line tsb (keputusan belum ada) | `sms-orders:manage` di unit.responsibleShowroomId |
 | Putuskan retur penjualan | order line punya returnReceivedAt dan belum diputus | Disetujui: line → RETURNED, clear activeOrderLineId (unit boleh dilepas setelah inspeksi lulus). Ditolak: unit diserahkan kembali ke customer (status=PICKED_UP, physicalLocationId=null, clear activeOrderLineId) | `sms-sale-returns:decide` di unit.responsibleShowroomId |
-| RTO mulai | status IN (AVAILABLE, BOOKED) | status=ACTIVE_RTO; physicalLocationId=null; set openRtoContractId; `wasRto=true` (permanen); bila dari booking: order line → RTO_HANDED_OVER dan clear activeOrderLineId | `sms-rto:manage` di unit.physicalLocationId |
+| RTO mulai | status=AVAILABLE, atau BOOKED oleh order `RTO` (booking SPK → 409 `SMS_UNIT_BOOKED_FOR_SALE`) | status=ACTIVE_RTO; physicalLocationId=null; set openRtoContractId; `wasRto=true` (permanen); bila dari booking: order line → RTO_HANDED_OVER dan clear activeOrderLineId | `sms-rto:manage` di unit.physicalLocationId |
 | Fisik tiba di toShowroom | status=ACTIVE_RTO; `openReturnRequestId` ada | status=CUSTODY; physicalLocationId=toShowroom; `responsibleShowroomId` **tidak berubah** | `sms-receiving:manage` di toShowroom |
 | Setujui / tolak return request | `decision=PENDING` (ada atau tidak ada titipan); update bersyarat `WHERE decision='PENDING'` | `SmsReturnRequest.decision=APPROVED/REJECTED`; decidedAt/By, alasan. `sms_units` TIDAK berubah. Ditolak tanpa titipan → clear openReturnRequestId | `sms-returns:decide` di fromShowroomId |
 | Konfirmasi resmi | `decision=APPROVED AND officialReceivedAt IS NULL`. Bila `officialReceivedAt` sudah terisi → no-op idempoten | status=INSPECTION; responsibleShowroomId=toShowroom; clear openReturnRequestId; `officialReceivedAt=now`. Bila belum pernah ada titipan (`custodyReceivedAt IS NULL`), langkah ini sekaligus mencatat kedatangan fisik: physicalLocationId=toShowroom (+1 fisik tepat sekali). Bila sudah dititipkan, physicalLocationId tidak berubah (+0) | `sms-receiving:manage` di toShowroom |
@@ -552,13 +554,13 @@ Admin B menunggu lock. Setelah A commit: B re-read status=BOOKED → 409 dengan 
 ### (c) RTO berulang pada VIN yang sama (RTO-A di Bekasi → retur ke Jakarta → RTO-B di Jakarta)
 
 1. RECEIPT_OK di Bekasi → AVAILABLE, physicalLocationId=Bekasi, responsibleShowroomId=Bekasi.
-2. Booking lewat SPK (line L1) lalu serah terima RTO: INSERT `sms_rto_contracts` C1(contractNumber diketik admin, originShowroomId=Bekasi, orderLineId=L1, customer A, sales); L1 → RTO_HANDED_OVER; unit: status=ACTIVE_RTO, physicalLocationId=null, openRtoContractId=C1, wasRto=true, activeOrderLineId=null. Event RTO_STARTED. Fisik Bekasi 0.
+2. Booking RTO tanpa SPK (line L1) lalu serah terima RTO: INSERT `sms_rto_contracts` C1(contractNumber diketik admin, originShowroomId=Bekasi, orderLineId=L1, customer A, sales); L1 → RTO_HANDED_OVER; unit: status=ACTIVE_RTO, physicalLocationId=null, openRtoContractId=C1, wasRto=true, activeOrderLineId=null. Event RTO_STARTED. Fisik Bekasi 0.
 3. Rider ingin menyerahkan ke Jakarta: return request RR1(fromShowroom=Bekasi, toShowroom=Jakarta); alur titipan/persetujuan sesuai kasus (d).
 4. Penerimaan resmi di Jakarta: unit status=INSPECTION, physicalLocationId=Jakarta, responsibleShowroomId=Jakarta, openReturnRequestId=null; C1 mencatat returnKind, returnedAt, receivedAtShowroomId=Jakarta. C1 masih TERBUKA (openRtoContractId=C1).
 5. Inspeksi boleh berjalan dan lulus lebih dulu (SmsInspection PASSED) — pelepasan tetap tertahan karena openRtoContractId belum NULL (A06).
 6. Admin Jakarta mencatat penutupan kontrak setelah konfirmasi legal: C1.closedAt, closedByUserId, legalReference, outcome=RETURNED; unit.openRtoContractId=null. assertCan `sms-rto:manage` di unit.responsibleShowroomId (= Jakarta).
 7. Admin Jakarta melepas unit: UNIT_RELEASED → AVAILABLE di Jakarta, badge "Bekas RTO" (wasRto=true). Fisik Jakarta 1, siap 1.
-8. RTO kedua dari Jakarta: booking (line L2 pada SPK Jakarta) → serah terima: INSERT C2(originShowroomId=Jakarta, customer B); unit.openRtoContractId=C2; status=ACTIVE_RTO.
+8. RTO kedua dari Jakarta: booking RTO (line L2) → serah terima: INSERT C2(originShowroomId=Jakarta, customer B); unit.openRtoContractId=C2; status=ACTIVE_RTO.
 
 Guard "maksimal satu kontrak terbuka per VIN": langkah 8 mensyaratkan `openRtoContractId IS NULL`, dan kolomnya `@unique`.
 
@@ -764,6 +766,7 @@ Buat `sms_units(isOpeningBalance=true)` + INSERT `sms_unit_events(OPENING_BALANC
 
 Jika status ACTIVE_RTO: buat `SmsRtoContract(isOpeningBalance=true, closedAt=null)`, set `openRtoContractId`.
 Jika status BOOKED: buat `SmsOrder` + `SmsOrderLine(BOOKED)`, set `activeOrderLineId`.
+Jika keadaan RTO_BOOKED: sama, dengan `kind=RTO`, tanpa SPK, dan `plannedHandoverDate` opsional.
 Jika status SOLD_PENDING_PICKUP: buat `SmsOrder` + `SmsOrderLine(SOLD)`, set `activeOrderLineId`.
 
 Tidak ada booking fiktif. `isOpeningBalance=true` pada kontrak = bypass pre-check availability di service retur.
@@ -847,7 +850,11 @@ Threshold: ≤500 unit sync; >500 async via BullMQ `smsReportQueue`. Trigram sea
 | PUT | /api/sms/orders/:oid/lines/:lid/sale-return | Terima fisik retur penjualan | sms-orders:manage di responsibleShowroomId |
 | PUT | /api/sms/orders/:oid/lines/:lid/sale-return/decide | Putuskan retur penjualan | sms-sale-returns:decide di responsibleShowroomId |
 | PUT | /api/sms/return-requests/:id/custody-handback | Serahkan kembali titipan (ditolak) ke rider | sms-receiving:manage di toShowroom |
-| POST | /api/sms/rto-contracts | Mulai RTO | sms-rto:manage |
+| GET | /api/sms/rto-bookings | Booking RTO yang menunggu diambil | sms-stock:view |
+| POST | /api/sms/rto-bookings | Booking satu unit untuk customer RTO | sms-rto:manage |
+| PUT | /api/sms/rto-bookings/:id/planned-date | Ubah rencana tanggal ambil | sms-rto:manage |
+| PUT | /api/sms/rto-bookings/:id/cancel | Batalkan booking RTO | sms-rto:manage |
+| POST | /api/sms/rto-contracts | Serah terima RTO (`vinConfirmed: true` wajib) | sms-rto:manage |
 | GET | /api/sms/rto-contracts/:id | Detail + events | sms-stock:view |
 | PUT | /api/sms/rto-contracts/:id/return | Catat retur RTO | sms-rto:manage di responsibleShowroomId |
 | PUT | /api/sms/rto-contracts/:id/close | Tutup kontrak | sms-rto:manage di unit.responsibleShowroomId |

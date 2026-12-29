@@ -87,7 +87,9 @@ flowchart TD
 
 ### 4.3 RTO, penutupan, dan kontrak berikutnya
 
-Saat serah terima rent to own (RTO), admin mengonfirmasi customer, sales, nomor kontrak, tanggal mulai/serah terima dan showroom asal. Motor keluar dari stok fisik. Maksimal satu kontrak aktif per VIN.
+RTO memakai **kontrak, bukan SPK**. Setelah customer disetujui di aplikasi pendaftaran (di luar SMS), admin mem-booking satu unit untuk customer dan sales terkait beserta rencana tanggal ambil. Nomor kontrak belum ada pada tahap ini. Unit terkunci seperti booking biasa, dan booking muncul untuk ditindaklanjuti ketika tanggal ambilnya tiba. Rinciannya di [sms-rto-orders.md](sms-rto-orders.md).
+
+Saat serah terima rent to own (RTO), admin mencocokkan VIN pada rangka lalu mengonfirmasi customer, sales, nomor kontrak, tanggal mulai/serah terima dan showroom asal. Motor keluar dari stok fisik. Maksimal satu kontrak aktif per VIN.
 
 Saat motor kembali, bedakan **dikembalikan customer** dan **ditarik**. Catat lokasi serta waktu motor benar-benar diterima. Untuk retur ke showroom asal, admin langsung mencatat penerimaan. Untuk lintas cabang, gunakan alur berikutnya.
 
@@ -185,7 +187,7 @@ Validasi pasangan **tindakan + lokasi** pada server. Admin Bekasi yang hanya mem
 | 5 · Pilot | Ekspor mutasi, audit, koreksi, pengujian akses dan konkurensi. Pilot di showroom yang aktif RTO dengan cabang pasangan untuk skenario lintas cabang. | Admin menjelaskan saldo fisik, unit siap, booking dan kontrak aktif serta menyelesaikan selisih. |
 | 6 · Peralihan | Sepakati tanggal saldo awal setiap showroom. Rekonsiliasi transaksi selama proses impor. Tetapkan SMS sebagai pencatatan utama mulai tanggal peralihan, kemudian perluas per cabang. | Saldo awal disepakati dan setiap transaksi baru tercatat tepat sekali. |
 
-Saldo awal mencakup unit siap, booked, terjual belum diambil, aktif RTO, titipan, inspeksi dan show unit yang masih di luar bila ada. Sertakan referensi kontrak aktif supaya retur setelah peluncuran dapat diproses. Tandai data sebagai saldo awal bila histori terdahulu tidak tersedia.
+Saldo awal mencakup unit siap, booked, booking RTO, terjual belum diambil, aktif RTO, titipan, inspeksi dan show unit yang masih di luar bila ada. Sertakan referensi kontrak aktif supaya retur setelah peluncuran dapat diproses. Tandai data sebagai saldo awal bila histori terdahulu tidak tersedia.
 
 **Pengembangan lanjutan:** transfer rutin antarshowroom, stock opname dengan scan, dan input manifest langsung oleh pabrik. Retur lintas cabang sudah termasuk pilot. Integrasi legal dan pengelolaan financing berada di luar lingkup versi ini.
 
