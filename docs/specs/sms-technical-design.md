@@ -893,6 +893,10 @@ Threshold: ≤500 unit sync; >500 async via BullMQ `smsReportQueue`. Trigram sea
     | { type: 'section'; label: string };
   ```
   Semua entri existing default ke `type: 'link'`. Bagian SMS dibuka dengan `{ type: 'section', label: 'Stock' }`.
+- **Dua sistem:** `lib/systems.ts` menentukan sistem yang boleh dibuka user, halaman tujuan setelah login (`/` = pemilih SMS/AMS), dan menu samping yang tampil. Ini hanya navigasi; akses tetap dijaga API.
+- **Showroom aktif:** `ShowroomProvider` dan pemilihnya ada di `app/admin/layout.tsx`, bukan di tiap halaman.
+- **Komponen form:** `components/ui/` (`SelectField`, `DatePicker`, `DateTimePicker`, `DateRangePicker`, `Checkbox`, `RadioGroup`, `Dialog`). Jangan memakai `<select>` atau `<input type="date">` bawaan. Nilai tanggal tetap string WIB.
+- **Daftar:** `useListParams` (filter di URL) + `useSmsList` (data) + `components/sms/list-controls.tsx` (toolbar, judul kolom, tab, halaman). Di API, `lib/list-query.ts` memuat skema tanggal dan urutan bersama.
 - **VIN list:** HTML table custom + mobile cards, pola identik dengan assets/page.tsx. `useColumnVisibility("wedisense:columns:sms-units")` (localStorage saja, tanpa saved views).
 - **Multi-VIN booking:** `useFieldArray` per baris VIN. Per-row conflict banner (bukan toast) saat 409.
 - **VIN card timeline:** reuse layout `MovementTimeline` dengan `describeSmsEvent()`.

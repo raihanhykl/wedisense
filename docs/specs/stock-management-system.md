@@ -47,6 +47,8 @@ flowchart TD
 ~~~
 
 - **Stok Showroom Saya.** Buka lokasi penugasan admin. Tampilkan fisik dan siap per model, varian dan warna. Sediakan filter booked, terjual belum diambil, inspeksi, titipan, dan sedang di luar. Klik angka untuk membuka VIN penyusunnya.
+- **Showroom aktif.** Pemilih showroom ada di bar atas semua layar stok; pilihannya berlaku untuk semua menu.
+- **Daftar.** Setiap daftar punya pencarian, filter, dan urutan sendiri.
 - **Pencarian.** Cari VIN lengkap/akhir VIN, nomor mesin, nopol, SPK atau nomor kontrak. Bila ada beberapa kecocokan, tampilkan pilihan. Sebelum serah terima, tampilkan VIN lengkap.
 - **Kartu VIN.** Dahulukan posisi, pemegang, ketersediaan, dan tindakan yang valid. Tampilkan identitas, batch asal, showroom penanggung jawab, dan penanda bekas RTO. Sediakan timeline pergerakan serta histori per periode kontrak. Bedakan sales pemilik booking dari admin pencatat.
 - **Perlu ditindaklanjuti.** Tautkan ke batch parsial, booking yang perlu dikonfirmasi, penjualan menunggu diambil, permintaan retur, titipan, inspeksi, dan show unit melewati rencana kembali.
