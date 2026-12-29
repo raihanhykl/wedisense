@@ -6,16 +6,15 @@ import { newIdempotencyKey, smsPut, smsErrorMessage } from "@/lib/sms/client";
 import type { CancelLineResult } from "@/lib/sms/orders-types";
 
 interface CancelLineDialogProps {
-  orderId: string;
-  lineId: string;
+  /** Cancel endpoint of the booking: an SPK line or an RTO booking. */
+  url: string;
   vin: string;
   onClose: () => void;
   onSuccess: () => void;
 }
 
 export function CancelLineDialog({
-  orderId,
-  lineId,
+  url,
   vin,
   onClose,
   onSuccess,
@@ -34,8 +33,8 @@ export function CancelLineDialog({
     setSubmitting(true);
     setError(null);
     try {
-      const result = await smsPut<CancelLineResult>(
-        `/api/sms/orders/${orderId}/lines/${lineId}/cancel`,
+      const result = await smsPut<Pick<CancelLineResult, "alreadyDone">>(
+        url,
         { reason: reason.trim() },
         idempotencyKey,
       );

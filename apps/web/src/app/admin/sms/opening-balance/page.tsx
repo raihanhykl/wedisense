@@ -138,6 +138,7 @@ function StepIndicator({ current }: { current: Step }) {
 const OB_STATE_LABEL: Record<ObState, string> = {
   AVAILABLE: "Ready",
   BOOKED: "Booked",
+  RTO_BOOKED: "Booked for RTO",
   SOLD_PENDING_PICKUP: "Sold · awaiting pickup",
   ACTIVE_RTO: "Active RTO",
   INSPECTION: "Inspection",
@@ -152,7 +153,8 @@ function obStateLabel(state: ObState | null): string {
 
 function obStateStyle(state: ObState | null): string {
   if (!state) return "bg-slate-100 text-slate-700";
-  // Every opening-balance state is also a unit status.
+  // An RTO booking is a booked unit; every other state is also a unit status.
+  if (state === "RTO_BOOKED") return UNIT_STATUS_STYLE.BOOKED;
   return UNIT_STATUS_STYLE[state];
 }
 
@@ -165,6 +167,13 @@ function StateDetails({ row }: { row: ObPreviewRow }) {
     if (row.spkNumber) parts.push(`SPK: ${row.spkNumber}`);
     if (row.customerName) parts.push(`Customer: ${row.customerName}`);
     if (row.customerPhone) parts.push(row.customerPhone);
+  }
+
+  if (row.state === "RTO_BOOKED") {
+    if (row.customerName) parts.push(`Customer: ${row.customerName}`);
+    if (row.customerPhone) parts.push(row.customerPhone);
+    if (row.plannedHandoverDate)
+      parts.push(`Pickup: ${formatBusinessDate(row.plannedHandoverDate)}`);
   }
 
   if (row.state === "ACTIVE_RTO" || row.state === "CUSTODY") {
@@ -484,6 +493,7 @@ export default function OpeningBalancePage() {
       if (r.customerName) row.customerName = r.customerName;
       if (r.customerPhone) row.customerPhone = r.customerPhone;
       if (r.salesUserId !== undefined) row.salesUserId = r.salesUserId;
+      if (r.plannedHandoverDate) row.plannedHandoverDate = r.plannedHandoverDate;
       if (r.contractNumber) row.contractNumber = r.contractNumber;
       if (r.contractStartDate) row.contractStartDate = r.contractStartDate;
       if (r.eventName) row.eventName = r.eventName;

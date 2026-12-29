@@ -13,6 +13,7 @@ import type {
   DashboardVariantRow,
   UnitSearchResult,
   StaleBookingTask,
+  RtoPickupDueTask,
   AwaitingPickupTask,
   OverdueShowUnitTask,
   ReturnToDecideTask,
@@ -192,6 +193,7 @@ export default function SmsHomePage() {
     tasks.inspections.total === 0 &&
     tasks.identityMismatches.total === 0 &&
     tasks.staleBookings.total === 0 &&
+    (tasks.rtoPickupsDue?.total ?? 0) === 0 &&
     tasks.awaitingPickup.total === 0 &&
     tasks.overdueShowUnits.total === 0 &&
     (tasks.returnsToDecide?.total ?? 0) === 0 &&
@@ -553,6 +555,40 @@ export default function SmsHomePage() {
                       </div>
                       <span className="whitespace-nowrap text-xs text-muted-foreground">
                         {item.daysSinceBooking}d ago
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* RTO pickups due */}
+            {tasks && (tasks.rtoPickupsDue?.total ?? 0) > 0 && (
+              <div className="rounded-lg border bg-card p-4" data-tour="sms-dashboard-rto-pickups">
+                <h3 className="mb-3 text-sm font-semibold">
+                  RTO pickups due ({tasks.rtoPickupsDue.total})
+                </h3>
+                <div className="space-y-2">
+                  {tasks.rtoPickupsDue.data.map((item: RtoPickupDueTask) => (
+                    <div key={item.bookingId} className="flex items-center justify-between gap-4 text-sm">
+                      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                        <Link
+                          href={`/admin/sms/rto-orders?search=${encodeURIComponent(item.vin)}`}
+                          className="font-medium text-primary hover:underline"
+                        >
+                          {item.customerName}
+                        </Link>
+                        <span className="font-mono text-xs">{item.vin}</span>
+                        {item.salesName && (
+                          <span className="text-xs text-muted-foreground">{item.salesName}</span>
+                        )}
+                      </div>
+                      <span
+                        className={`whitespace-nowrap text-xs ${
+                          item.daysOverdue > 0 ? "font-medium text-red-700" : "text-muted-foreground"
+                        }`}
+                      >
+                        {item.daysOverdue > 0 ? `${item.daysOverdue}d overdue` : "Today"}
                       </span>
                     </div>
                   ))}

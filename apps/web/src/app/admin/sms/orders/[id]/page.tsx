@@ -20,7 +20,6 @@ import { CancelLineDialog } from "@/components/sms/orders/cancel-line-dialog";
 import { FollowUpDialog } from "@/components/sms/orders/follow-up-dialog";
 import { ConfirmPickupDialog } from "@/components/sms/orders/confirm-pickup-dialog";
 import { AddUnitsDialog } from "@/components/sms/orders/add-units-dialog";
-import { HandoverRtoDialog } from "@/components/sms/rto/handover-rto-dialog";
 import { RecordSaleReturnDialog } from "@/components/sms/orders/record-sale-return-dialog";
 import { DecideSaleReturnDialog } from "@/components/sms/orders/decide-sale-return-dialog";
 import type {
@@ -34,15 +33,6 @@ type DialogState =
   | { kind: "follow-up"; lineId: string; vin: string; followUpAt: string | null }
   | { kind: "confirm-pickup"; lineId: string; vin: string }
   | { kind: "add-units" }
-  | {
-      kind: "handover-rto";
-      lineId: string;
-      unitId: string;
-      vin: string;
-      salesUserId?: string;
-      salesName?: string;
-      customerName: string;
-    }
   | { kind: "record-sale-return"; lineId: string; vin: string }
   | { kind: "decide-sale-return"; lineId: string; vin: string }
   | null;
@@ -229,10 +219,6 @@ interface LinesTableProps {
   lines: OrderLineDetail[];
   canManage: boolean;
   canDecideReturn: boolean;
-  canRto: boolean;
-  customerName: string;
-  salesUserId?: string;
-  salesName?: string;
   selectedForSale: Set<string>;
   onToggleSale: (lineId: string) => void;
   onOpenDialog: (state: OpenableDialog) => void;
@@ -242,10 +228,6 @@ function LinesTable({
   lines,
   canManage,
   canDecideReturn,
-  canRto,
-  customerName,
-  salesUserId,
-  salesName,
   selectedForSale,
   onToggleSale,
   onOpenDialog,
@@ -363,27 +345,6 @@ function LinesTable({
                         Confirm pickup
                       </button>
                     )}
-                    {/* Stage 4: RTO handover for BOOKED lines */}
-                    {canRto && line.status === "BOOKED" && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onOpenDialog({
-                            kind: "handover-rto",
-                            lineId: line.id,
-                            unitId: line.unit.id,
-                            vin: line.unit.vin,
-                            salesUserId,
-                            salesName,
-                            customerName,
-                          })
-                        }
-                        data-tour="sms-order-handover-rto"
-                        className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs text-blue-800 hover:bg-blue-100"
-                      >
-                        Hand over as RTO
-                      </button>
-                    )}
                     {/* Stage 4: Sale return for SOLD or PICKED_UP */}
                     {canManage &&
                       (line.status === "SOLD" || line.status === "PICKED_UP") &&
@@ -447,10 +408,6 @@ function LineCard({
   line,
   canManage,
   canDecideReturn,
-  canRto,
-  customerName,
-  salesUserId,
-  salesName,
   selectedForSale,
   onToggleSale,
   onOpenDialog,
@@ -458,10 +415,6 @@ function LineCard({
   line: OrderLineDetail;
   canManage: boolean;
   canDecideReturn: boolean;
-  canRto: boolean;
-  customerName: string;
-  salesUserId?: string;
-  salesName?: string;
   selectedForSale: Set<string>;
   onToggleSale: (lineId: string) => void;
   onOpenDialog: (state: OpenableDialog) => void;
@@ -550,25 +503,6 @@ function LineCard({
             className="rounded-md bg-primary px-2 py-1 text-xs text-primary-foreground hover:bg-primary/90"
           >
             Confirm pickup
-          </button>
-        )}
-        {canRto && line.status === "BOOKED" && (
-          <button
-            type="button"
-            onClick={() =>
-              onOpenDialog({
-                kind: "handover-rto",
-                lineId: line.id,
-                unitId: line.unit.id,
-                vin: line.unit.vin,
-                salesUserId,
-                salesName,
-                customerName,
-              })
-            }
-            className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs text-blue-800 hover:bg-blue-100"
-          >
-            Hand over as RTO
           </button>
         )}
         {canManage &&
@@ -694,14 +628,10 @@ export default function OrderDetailPage() {
 
   const canManage = canAt("sms-orders:manage", order.showroom.id);
   const canDecideReturn = canAt("sms-sale-returns:decide", order.showroom.id);
-  const canRto = canAt("sms-rto:manage", order.showroom.id);
   const bookedLines = order.lines.filter((l) => l.status === "BOOKED");
   const selectedForSaleIds = Array.from(selectedForSale).filter((lineId) =>
     bookedLines.some((l) => l.id === lineId),
   );
-
-  const salesUserId = order.sales?.id;
-  const salesName = order.sales?.name;
 
   return (
     <div className="p-4 md:p-6" data-tour="sms-order-detail">
@@ -829,10 +759,6 @@ export default function OrderDetailPage() {
           lines={order.lines}
           canManage={canManage}
           canDecideReturn={canDecideReturn}
-          canRto={canRto}
-          customerName={order.customerName}
-          salesUserId={salesUserId}
-          salesName={salesName ?? undefined}
           selectedForSale={selectedForSale}
           onToggleSale={toggleSaleSelection}
           onOpenDialog={openDialog}
@@ -847,10 +773,6 @@ export default function OrderDetailPage() {
             line={line}
             canManage={canManage}
             canDecideReturn={canDecideReturn}
-            canRto={canRto}
-            customerName={order.customerName}
-            salesUserId={salesUserId}
-            salesName={salesName ?? undefined}
             selectedForSale={selectedForSale}
             onToggleSale={toggleSaleSelection}
             onOpenDialog={openDialog}
@@ -872,8 +794,7 @@ export default function OrderDetailPage() {
       {/* Dialogs — existing */}
       {dialog?.kind === "cancel" && (
         <CancelLineDialog
-          orderId={order.id}
-          lineId={dialog.lineId}
+          url={`/api/sms/orders/${order.id}/lines/${dialog.lineId}/cancel`}
           vin={dialog.vin}
           onClose={() => setDialog(null)}
           onSuccess={handleActionSuccess}
@@ -908,17 +829,6 @@ export default function OrderDetailPage() {
         />
       )}
       {/* Stage 4 dialogs */}
-      {dialog?.kind === "handover-rto" && (
-        <HandoverRtoDialog
-          unitId={dialog.unitId}
-          unitVin={dialog.vin}
-          preFilledSalesUserId={dialog.salesUserId}
-          preFilledSalesName={dialog.salesName}
-          preFilledCustomerName={dialog.customerName}
-          onClose={() => setDialog(null)}
-          onSuccess={handleActionSuccess}
-        />
-      )}
       {dialog?.kind === "record-sale-return" && (
         <RecordSaleReturnDialog
           orderId={order.id}

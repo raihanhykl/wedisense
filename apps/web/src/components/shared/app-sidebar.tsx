@@ -74,6 +74,12 @@ const stockNavItems: NavItem[] = [
     matchPrefix: true,
   },
   {
+    label: "RTO Orders",
+    href: "/admin/sms/rto-orders",
+    permission: "sms-rto:manage",
+    matchPrefix: true,
+  },
+  {
     label: "Show units",
     href: "/admin/sms/show-units",
     permission: "sms-show-units:manage",

@@ -2,6 +2,8 @@
  * Frontend-facing types for the RTO Contracts API slice.
  * Date fields are ISO 8601 strings on the wire.
  */
+import type { OrderVariantRef } from "@/lib/sms/orders-types";
+
 
 // ── Shared references ──────────────────────────────────────────────────
 
@@ -20,6 +22,31 @@ export interface RtoUnitRef {
   id: string;
   vin: string;
   variant: { modelName: string; variantName: string; color: string };
+}
+
+// ── Booking (GET /api/sms/rto-bookings) ─────────────────────────────────
+
+/** A motorcycle held for an RTO customer who has not collected it yet. */
+export interface RtoBookingRow {
+  id: string;
+  unit: { id: string; vin: string; variant: OrderVariantRef };
+  showroom: RtoShowroomRef;
+  sales: RtoPersonRef | null;
+  createdBy: RtoPersonRef;
+  customerName: string;
+  customerPhone: string | null;
+  /** Null unless the caller holds sms-customers:view at the showroom. */
+  customerIdNumber: string | null;
+  /** Null only for an opening-balance booking imported without a date. */
+  plannedHandoverDate: string | null;
+  overdue: boolean;
+  bookedAt: string;
+  notes: string | null;
+  isOpeningBalance: boolean;
+}
+
+export interface CreateRtoBookingResult {
+  bookingId: string;
 }
 
 // ── Status derived from contract fields ──────────────────────────────────

@@ -3,9 +3,9 @@
 /**
  * Hand over a unit as an RTO (Rent-To-Own) contract.
  *
- * When the unit is BOOKED (opened from the order detail page) the customer
- * and sales fields are pre-filled from the order and may be overridden.
- * When the unit is AVAILABLE the fields start blank.
+ * Usually opened for an RTO booking on the day the customer collects: the
+ * customer and sales come from the booking and may be corrected. For a ready
+ * unit without a booking the fields start blank.
  */
 
 import { useEffect, useState } from "react";
@@ -23,10 +23,13 @@ import type { CreateRtoContractResult } from "@/lib/sms/rto-types";
 export interface HandoverRtoDialogProps {
   unitId: string;
   unitVin: string;
-  /** Pre-fill sales when unit is already booked under an order. */
-  preFilledSalesUserId?: string;
-  preFilledSalesName?: string;
-  preFilledCustomerName?: string;
+  /** The RTO booking being handed over, if there is one. */
+  booking?: {
+    customerName: string;
+    customerPhone?: string | null;
+    salesUserId: string | null;
+    salesName: string | null;
+  };
   onClose: () => void;
   onSuccess: (result: CreateRtoContractResult) => void;
 }
@@ -34,26 +37,26 @@ export interface HandoverRtoDialogProps {
 export function HandoverRtoDialog({
   unitId,
   unitVin,
-  preFilledSalesUserId,
-  preFilledSalesName,
-  preFilledCustomerName,
+  booking,
   onClose,
   onSuccess,
 }: HandoverRtoDialogProps) {
   const [idempotencyKey] = useState(() => newIdempotencyKey());
 
+  const [vinConfirmed, setVinConfirmed] = useState(false);
+
   // Contract fields
   const [contractNumber, setContractNumber] = useState("");
-  const [customerName, setCustomerName] = useState(preFilledCustomerName ?? "");
-  const [customerPhone, setCustomerPhone] = useState("");
+  const [customerName, setCustomerName] = useState(booking?.customerName ?? "");
+  const [customerPhone, setCustomerPhone] = useState(booking?.customerPhone ?? "");
   const [customerIdNumber, setCustomerIdNumber] = useState("");
   const [startDate, setStartDate] = useState(todayInputValue());
   const [handoverAt, setHandoverAt] = useState(nowDateTimeInputValue());
   const [notes, setNotes] = useState("");
 
   // Sales user picker
-  const [salesUserId, setSalesUserId] = useState(preFilledSalesUserId ?? "");
-  const [salesName, setSalesName] = useState(preFilledSalesName ?? "");
+  const [salesUserId, setSalesUserId] = useState(booking?.salesUserId ?? "");
+  const [salesName, setSalesName] = useState(booking?.salesName ?? "");
   const [salesSearch, setSalesSearch] = useState("");
   const [salesOptions, setSalesOptions] = useState<PersonOption[]>([]);
   const [salesLoading, setSalesLoading] = useState(false);
@@ -98,6 +101,14 @@ export function HandoverRtoDialog({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!vinConfirmed) {
+      setError("Check the VIN on the frame first, then tick the confirmation box.");
+      return;
+    }
+    if (!contractNumber.trim()) {
+      setError("Contract number is required.");
+      return;
+    }
     if (!salesUserId) {
       setError("Please select a sales person.");
       return;
@@ -109,9 +120,10 @@ export function HandoverRtoDialog({
         "/api/sms/rto-contracts",
         {
           unitId,
-          contractNumber,
+          vinConfirmed: true,
+          contractNumber: contractNumber.trim(),
           salesUserId,
-          customerName,
+          customerName: customerName.trim(),
           customerPhone: customerPhone.trim() || undefined,
           customerIdNumber: customerIdNumber.trim() || undefined,
           startDate,
@@ -139,6 +151,23 @@ export function HandoverRtoDialog({
 
         <form onSubmit={(e) => void handleSubmit(e)}>
           <div className="max-h-[70vh] space-y-4 overflow-y-auto p-5">
+            {/* VIN check */}
+            <div className="rounded-md border border-amber-200 bg-amber-50 p-3">
+              <label className="flex cursor-pointer items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={vinConfirmed}
+                  onChange={(e) => setVinConfirmed(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  data-tour="sms-rto-handover-vin-check"
+                />
+                <span className="text-sm text-amber-900">
+                  The VIN on the frame matches{" "}
+                  <span className="whitespace-nowrap font-mono font-semibold">{unitVin}</span>
+                </span>
+              </label>
+            </div>
+
             {/* Contract number */}
             <div>
               <label className="mb-1 block text-sm font-medium">
@@ -201,6 +230,11 @@ export function HandoverRtoDialog({
                 placeholder="NIK / KTP number"
                 className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
+              {booking && (
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Leave empty to keep the number recorded on the booking.
+                </p>
+              )}
             </div>
 
             {/* Sales person */}
@@ -313,7 +347,7 @@ export function HandoverRtoDialog({
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || !vinConfirmed}
               data-tour="sms-rto-handover-submit"
               className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >

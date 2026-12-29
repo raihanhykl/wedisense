@@ -36,8 +36,9 @@ const FIELD_GROUPS: FieldGroup[] = [
     ],
   },
   {
-    group: "RTO contract",
+    group: "RTO",
     fields: [
+      { key: "plannedHandoverDate", label: "Planned pickup date (YYYY-MM-DD)", required: false },
       { key: "contractNumber", label: "Contract number", required: false },
       { key: "contractStartDate", label: "Contract start date (YYYY-MM-DD)", required: false },
     ],
