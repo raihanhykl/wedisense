@@ -17,6 +17,10 @@ const STATE_MAP: Record<string, ObState> = {
   available: 'AVAILABLE',
   booked: 'BOOKED',
   booking: 'BOOKED',
+  'booking rto': 'RTO_BOOKED',
+  'booked rto': 'RTO_BOOKED',
+  'rto booking': 'RTO_BOOKED',
+  'rto booked': 'RTO_BOOKED',
   sold: 'SOLD_PENDING_PICKUP',
   terjual: 'SOLD_PENDING_PICKUP',
   'terjual belum diambil': 'SOLD_PENDING_PICKUP',
@@ -98,6 +102,7 @@ export interface RawObRow {
   customerName: string;
   customerPhone: string;
   sales: string;
+  plannedHandoverDate: string;
   contractNumber: string;
   contractStartDate: string;
   eventName: string;
@@ -242,6 +247,7 @@ export function validateRow(
   let customerName: string | null = null;
   let customerPhone: string | null = null;
   let salesUserId: string | null = null;
+  let plannedHandoverDate: string | null = null;
   let contractNumber: string | null = null;
   let contractStartDate: string | null = null;
   let eventName: string | null = null;
@@ -276,6 +282,28 @@ export function validateRow(
     }
 
     // Sales user matching
+    if (raw.sales.trim()) {
+      salesUserId = matchUser(maps.users, raw.sales);
+      if (!salesUserId) {
+        warnings.push({
+          field: 'sales',
+          message: `Sales user not found: "${raw.sales}" — will be saved as null`,
+        });
+      }
+    }
+  }
+
+  if (state === 'RTO_BOOKED') {
+    customerName = raw.customerName.trim() || null;
+    customerPhone = raw.customerPhone.trim() || null;
+    plannedHandoverDate = parseIsoDate(raw.plannedHandoverDate);
+
+    if (!customerName) {
+      errors.push({ field: 'customerName', message: 'Customer name is required for a unit booked for RTO' });
+    }
+    if (raw.plannedHandoverDate.trim() && !plannedHandoverDate) {
+      errors.push({ field: 'plannedHandoverDate', message: 'Planned pickup date must be formatted as YYYY-MM-DD' });
+    }
     if (raw.sales.trim()) {
       salesUserId = matchUser(maps.users, raw.sales);
       if (!salesUserId) {
@@ -385,6 +413,7 @@ export function validateRow(
     customerName,
     customerPhone,
     salesUserId,
+    plannedHandoverDate,
     contractNumber,
     contractStartDate,
     eventName,
@@ -423,6 +452,7 @@ export interface ConfirmRowRequirements {
 const STATE_WORDING: Record<ObState, string> = {
   AVAILABLE: 'ready',
   BOOKED: 'booked',
+  RTO_BOOKED: 'booked for RTO',
   SOLD_PENDING_PICKUP: 'sold and awaiting pickup',
   ACTIVE_RTO: 'on an active RTO',
   INSPECTION: 'under inspection',
@@ -445,6 +475,9 @@ export function validateConfirmRow(
     case 'BOOKED':
     case 'SOLD_PENDING_PICKUP':
       require('spkNumber', 'SPK number');
+      require('customerName', 'Customer name');
+      break;
+    case 'RTO_BOOKED':
       require('customerName', 'Customer name');
       break;
     case 'ACTIVE_RTO':

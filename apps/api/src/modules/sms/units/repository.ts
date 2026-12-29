@@ -141,9 +141,12 @@ export async function findById(id: string): Promise<UnitDetail | null> {
           status: true,
           bookedAt: true,
           followUpAt: true,
+          plannedHandoverDate: true,
           order: {
             select: {
               id: true,
+              kind: true,
+              customerName: true,
               spkNumber: true,
               sales: { select: { id: true, name: true } },
               createdBy: { select: { id: true, name: true } },
@@ -246,7 +249,11 @@ export async function findById(id: string): Promise<UnitDetail | null> {
     ? {
         id: unit.activeOrderLine.id,
         orderId: unit.activeOrderLine.order.id,
+        kind: unit.activeOrderLine.order.kind,
         spkNumber: unit.activeOrderLine.order.spkNumber,
+        customerName: unit.activeOrderLine.order.customerName,
+        salesUserId: unit.activeOrderLine.order.sales?.id ?? null,
+        plannedHandoverDate: unit.activeOrderLine.plannedHandoverDate,
         status: unit.activeOrderLine.status,
         salesName: unit.activeOrderLine.order.sales?.name ?? null,
         createdByName: unit.activeOrderLine.order.createdBy.name,

@@ -206,6 +206,7 @@ describe('computeAvailableActions', () => {
     physicalLocationId: SHOWROOM_A,
     responsibleShowroomId: SHOWROOM_A,
     activeOrderLineId: null,
+    activeOrderKind: null,
     openRtoContractId: null,
     openReturnRequestId: null,
     openShowLoanId: null,
@@ -332,13 +333,33 @@ describe('computeAvailableActions', () => {
     expect(availableActions).toContain('HANDOVER_RTO');
   });
 
-  it('HANDOVER_RTO available from BOOKED + no open contract + RTO_MANAGE', () => {
+  it('HANDOVER_RTO available from an RTO booking + no open contract + RTO_MANAGE', () => {
     const { availableActions } = computeAvailableActions({
-      unit: { ...baseUnitForActions, status: 'BOOKED', openRtoContractId: null },
+      unit: { ...baseUnitForActions, status: 'BOOKED', activeOrderKind: 'RTO', openRtoContractId: null },
       latestInspection: null,
       permissionsAtRelevantLocation: new Set([SMS_PERMISSIONS.RTO_MANAGE]),
     });
     expect(availableActions).toContain('HANDOVER_RTO');
+  });
+
+  it('HANDOVER_RTO not available for a unit booked under an SPK', () => {
+    const { availableActions } = computeAvailableActions({
+      unit: { ...baseUnitForActions, status: 'BOOKED', activeOrderLineId: 'line-1', activeOrderKind: 'SALE' },
+      latestInspection: null,
+      permissionsAtRelevantLocation: new Set([SMS_PERMISSIONS.RTO_MANAGE]),
+    });
+    expect(availableActions).not.toContain('HANDOVER_RTO');
+  });
+
+  it('BOOK follows ORDERS_MANAGE and BOOK_RTO follows RTO_MANAGE', () => {
+    const actionsWith = (permission: string) =>
+      computeAvailableActions({
+        unit: { ...baseUnitForActions, status: 'AVAILABLE' },
+        latestInspection: null,
+        permissionsAtRelevantLocation: new Set([permission]),
+      }).availableActions;
+    expect(actionsWith(SMS_PERMISSIONS.ORDERS_MANAGE)).toEqual(['BOOK']);
+    expect(actionsWith(SMS_PERMISSIONS.RTO_MANAGE)).toEqual(['BOOK_RTO', 'HANDOVER_RTO']);
   });
 
   it('HANDOVER_RTO not available when open contract exists', () => {

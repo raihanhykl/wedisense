@@ -59,6 +59,7 @@ function makeRaw(overrides: Partial<RawObRow> = {}): RawObRow {
     customerName: '',
     customerPhone: '',
     sales: '',
+    plannedHandoverDate: '',
     contractNumber: '',
     contractStartDate: '',
     eventName: '',
@@ -422,5 +423,32 @@ describe('state synonym coverage (Indonesian + English)', () => {
 
   it.each(cases)('state synonym "%s" → %s', (input, expected) => {
     expect(parseState(input)).toBe(expected);
+  });
+});
+
+describe('validateRow — booked for RTO', () => {
+  it('needs a customer but neither an SPK nor a contract number', () => {
+    const row = validateRow(
+      makeRaw({ state: 'Booking RTO', customerName: 'Joko', plannedHandoverDate: '2025-12-01' }),
+      MAPS,
+      makeOptions(),
+    );
+    expect(row.errors).toEqual([]);
+    expect(row).toMatchObject({
+      state: 'RTO_BOOKED',
+      customerName: 'Joko',
+      spkNumber: null,
+      contractNumber: null,
+      plannedHandoverDate: '2025-12-01',
+    });
+  });
+
+  it('reports a missing customer and an unreadable date', () => {
+    const row = validateRow(
+      makeRaw({ state: 'booking rto', plannedHandoverDate: 'next week' }),
+      MAPS,
+      makeOptions(),
+    );
+    expect(row.errors.map((e) => e.field)).toEqual(['customerName', 'plannedHandoverDate']);
   });
 });

@@ -21,6 +21,7 @@ vi.mock('./repository.js', () => ({
   getInspectionUnits: vi.fn(),
   getIdentityMismatchUnits: vi.fn(),
   getStaleBookings: vi.fn(),
+  getRtoPickupsDue: vi.fn(),
   getAwaitingPickup: vi.fn(),
   getOverdueShowUnits: vi.fn(),
   getReturnsToDecide: vi.fn(),
@@ -156,6 +157,7 @@ describe('getDashboardTasks', () => {
   beforeEach(() => {
     // Provide defaults for stage-4 repo methods so pre-existing tests
     // don't fail when they don't set up these mocks explicitly.
+    (dashboardRepo.getRtoPickupsDue as ReturnType<typeof vi.fn>).mockResolvedValue(emptyList);
     (dashboardRepo.getReturnsToDecide as ReturnType<typeof vi.fn>).mockResolvedValue(emptyList);
     (dashboardRepo.getReturnsAwaitingReceipt as ReturnType<typeof vi.fn>).mockResolvedValue(emptyList);
     (dashboardRepo.getCustodyHeld as ReturnType<typeof vi.fn>).mockResolvedValue(emptyList);

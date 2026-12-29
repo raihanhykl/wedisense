@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, type SmsOrderKind } from '@prisma/client';
 import { prisma } from '../../../lib/prisma.js';
 import type { OrderDetail, OrderListRow, OrderSummary } from './types.js';
 import type { ListOrdersQuery } from './schema.js';
@@ -18,6 +18,14 @@ const variantSelect = {
 const orderLineSummarySelect = {
   status: true,
 } as const;
+
+/**
+ * The column is nullable only for RTO orders, which this module never returns.
+ * A SALE order always has an SPK number (createOrderSchema requires it).
+ */
+function spkOf(spkNumber: string | null): string {
+  return spkNumber ?? '';
+}
 
 // ── Summary computation ──────────────────────────────────────────────────────
 
@@ -42,7 +50,8 @@ export async function findMany(
   skip: number,
   take: number,
 ): Promise<{ data: OrderListRow[]; total: number }> {
-  const whereBase: Prisma.SmsOrderWhereInput = {};
+  // RTO bookings have their own screen (rto-bookings module).
+  const whereBase: Prisma.SmsOrderWhereInput = { kind: 'SALE' };
 
   if (scope !== 'ALL') {
     whereBase.showroomId = { in: scope };
@@ -85,7 +94,7 @@ export async function findMany(
 
   const data: OrderListRow[] = rows.map((row) => ({
     id: row.id,
-    spkNumber: row.spkNumber,
+    spkNumber: spkOf(row.spkNumber),
     showroom: row.showroom,
     sales: row.sales,
     customerName: row.customerName,
@@ -101,7 +110,7 @@ export async function findMany(
 
 export async function findById(id: string): Promise<OrderDetail | null> {
   const order = await prisma.smsOrder.findUnique({
-    where: { id },
+    where: { id, kind: 'SALE' },
     select: {
       id: true,
       spkNumber: true,
@@ -152,7 +161,7 @@ export async function findById(id: string): Promise<OrderDetail | null> {
 
   return {
     id: order.id,
-    spkNumber: order.spkNumber,
+    spkNumber: spkOf(order.spkNumber),
     showroom: order.showroom,
     sales: order.sales,
     createdBy: order.createdBy,
@@ -211,6 +220,7 @@ export async function findOrderWithLine(
     where: { id: orderId },
     select: {
       id: true,
+      kind: true,
       showroomId: true,
       spkNumber: true,
       isOpeningBalance: true,
@@ -232,6 +242,7 @@ export async function findOrderWithLine(
       receiverName: true,
       handoverReference: true,
       followUpAt: true,
+      plannedHandoverDate: true,
       rtoHandoverAt: true,
       returnReceivedAt: true,
       returnReason: true,
@@ -268,20 +279,21 @@ export async function findLinesByOrder(
 
 /**
  * Load the order line info needed to build the `currentHolder` field of a
- * booking conflict: SPK number + sales person name.
+ * booking conflict: order kind, SPK number (null for RTO) + sales person name.
  */
 export async function findCurrentHolder(
   tx: PrismaTransactionClient,
   orderLineId: string,
-): Promise<{ spkNumber: string; salesName: string | null } | null> {
+): Promise<{ kind: SmsOrderKind; spkNumber: string | null; salesName: string | null } | null> {
   const line = await tx.smsOrderLine.findUnique({
     where: { id: orderLineId },
     select: {
-      order: { select: { spkNumber: true, sales: { select: { name: true } } } },
+      order: { select: { kind: true, spkNumber: true, sales: { select: { name: true } } } },
     },
   });
   if (!line) return null;
   return {
+    kind: line.order.kind,
     spkNumber: line.order.spkNumber,
     salesName: line.order.sales?.name ?? null,
   };

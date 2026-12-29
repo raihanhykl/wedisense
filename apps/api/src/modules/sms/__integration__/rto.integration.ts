@@ -81,6 +81,7 @@ function handOver(unitId: string, contractNumber: string, user = world.bekasiAdm
   return post(user, '/api/sms/rto-contracts', {
     unitId,
     contractNumber,
+    vinConfirmed: true,
     salesUserId: world.bekasiAdmin.id,
     customerName: 'Sari',
     startDate: today(),
@@ -108,7 +109,14 @@ async function totals(): Promise<DashboardSummary['totals']> {
 describe('RTO on one VIN twice (design case c) and the release gate (A06)', () => {
   it('runs RTO-A from a booking, holds release until the contract is closed, then RTO-B', async () => {
     const unitId = await openingUnit('AVAILABLE');
-    const { lineId } = await bookUnit(unitId, 'SPK-RTO-1');
+    await post(world.bekasiAdmin, '/api/sms/rto-bookings', {
+      showroomId: world.bekasi.id,
+      unitId,
+      salesUserId: world.bekasiAdmin.id,
+      customerName: 'Sari',
+      plannedHandoverDate: today(),
+    }).expect(201);
+    const { id: lineId } = await prisma.smsOrderLine.findFirstOrThrow({ where: { unitId } });
 
     const contractA = dataOf<{ contractId: string }>(await handOver(unitId, ' rto a 001 ').expect(201));
     const afterHandover = await prisma.smsUnit.findUniqueOrThrow({ where: { id: unitId } });

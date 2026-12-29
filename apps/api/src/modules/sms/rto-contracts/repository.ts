@@ -131,8 +131,8 @@ function buildListWhere(
   if (query.status !== 'all') {
     switch (query.status) {
       case 'active':
-        // No closure yet.
-        filters.push({ closedAt: null });
+        // The motorcycle is still with the customer.
+        filters.push({ returnedAt: null, closedAt: null });
         break;
       case 'returned_open':
         // Physically returned (returnedAt set) but contract not closed.

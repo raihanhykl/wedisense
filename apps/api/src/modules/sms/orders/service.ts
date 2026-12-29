@@ -9,7 +9,7 @@
  *     double-click or a retry after a dropped connection replays the stored
  *     response instead of recording a second event.
  */
-import { Prisma } from '@prisma/client';
+import { Prisma, type SmsOrderKind } from '@prisma/client';
 import { SMS_PERMISSIONS, SMS_BOOKING_FOLLOW_UP_DAYS } from '@wedisense/shared';
 import { AppError } from '../../../middleware/error-handler.js';
 import { parsePagination, buildPaginationMeta } from '../../../utils/pagination.js';
@@ -48,6 +48,28 @@ function addDays(date: Date, days: number): Date {
   return result;
 }
 
+/** The permission that governs bookings of each kind. */
+const MANAGE_PERMISSION = {
+  SALE: SMS_PERMISSIONS.ORDERS_MANAGE,
+  RTO: SMS_PERMISSIONS.RTO_MANAGE,
+} as const;
+
+/**
+ * Sale steps do not exist for an RTO booking and vice versa. Call after the
+ * authorization check, so the kind is never revealed to an outsider.
+ */
+function assertOrderKind(order: { id: string; kind: SmsOrderKind }, expected: SmsOrderKind): void {
+  if (order.kind === expected) return;
+  throw new AppError(
+    409,
+    'SMS_ORDER_KIND_MISMATCH',
+    expected === 'SALE'
+      ? 'This is an RTO booking. Use RTO Orders to hand it over, change its date or cancel it.'
+      : 'This is an SPK order. Use Orders (SPK) instead.',
+    [{ orderId: order.id, kind: order.kind }],
+  );
+}
+
 /** Lock a single unit row (for cancel / confirm-pickup). */
 async function lockSingleUnit(tx: PrismaTransactionClient, unitId: string) {
   await tx.$queryRaw(
@@ -64,7 +86,7 @@ async function lockSingleUnit(tx: PrismaTransactionClient, unitId: string) {
  * lock would let a concurrent cancel/sale/pickup commit in between and make
  * us act on a stale status.
  */
-async function loadLineLocked(tx: PrismaTransactionClient, orderId: string, lineId: string) {
+export async function loadLineLocked(tx: PrismaTransactionClient, orderId: string, lineId: string) {
   const first = await repo.findOrderWithLine(tx, orderId, lineId);
   if (!first.order) throw new AppError(404, 'SMS_ORDER_NOT_FOUND', 'Order not found');
   if (!first.line) throw new AppError(404, 'SMS_ORDER_LINE_NOT_FOUND', 'Order line not found');
@@ -130,7 +152,11 @@ function buildConflictMessage(conflict: BookingConflictDetail): string {
         const salesPart = conflict.currentHolder.salesName
           ? ` by ${conflict.currentHolder.salesName}`
           : '';
-        return `VIN ${conflict.vin} is already booked${salesPart} for SPK ${conflict.currentHolder.spkNumber}`;
+        const target =
+          conflict.currentHolder.kind === 'RTO'
+            ? 'an RTO customer'
+            : `SPK ${conflict.currentHolder.spkNumber ?? ''}`;
+        return `VIN ${conflict.vin} is already booked${salesPart} for ${target}`;
       }
       return `VIN ${conflict.vin} is already booked`;
     case 'NOT_AVAILABLE':
@@ -143,13 +169,14 @@ function buildConflictMessage(conflict: BookingConflictDetail): string {
 }
 
 /**
- * Core booking transaction body — shared by createOrder and addLinesToOrder.
+ * Core booking transaction body — shared by createOrder, addLinesToOrder and
+ * RTO bookings.
  *
  * Locks all units sorted, evaluates every unit against the booking rules,
  * collects ALL failures, and throws ONE 409 if any fails. On success, creates
  * the order lines and unit events inside the same transaction.
  */
-async function bookUnits(
+export async function bookUnits(
   tx: PrismaTransactionClient,
   opts: {
     orderId: string;
@@ -158,9 +185,12 @@ async function bookUnits(
     performedByUserId: string;
     access: SmsAccess;
     now: Date;
+    kind: SmsOrderKind;
+    /** RTO only: replaces the fixed follow-up reminder of a sale booking. */
+    plannedHandoverDate?: Date;
   },
 ): Promise<void> {
-  const { orderId, showroomId, unitIds, performedByUserId, access, now } = opts;
+  const { orderId, showroomId, unitIds, performedByUserId, access, now, kind } = opts;
 
   const unitsById = await repo.lockUnitsForBooking(tx, unitIds);
   const conflicts: BookingConflictDetail[] = [];
@@ -173,10 +203,10 @@ async function bookUnits(
       continue;
     }
 
-    // Authoritative location-scoped auth: caller must hold ORDERS_MANAGE at the
+    // Authoritative location-scoped auth: caller must hold the booking permission at the
     // unit's current physical location. Surface as NOT_FOUND (not 403) to avoid
     // leaking stock existence at locations the caller is not authorised to see.
-    if (!can(access, SMS_PERMISSIONS.ORDERS_MANAGE, unit.physicalLocationId)) {
+    if (!can(access, MANAGE_PERMISSION[kind], unit.physicalLocationId)) {
       conflicts.push({ unitId, vin: unitId, reason: 'NOT_FOUND', status: null, alternatives: [] });
       continue;
     }
@@ -223,14 +253,15 @@ async function bookUnits(
 
   // All units passed — create lines and record events.
   const bookedAt = now;
-  const followUpAt = addDays(now, SMS_BOOKING_FOLLOW_UP_DAYS);
+  const followUpAt = kind === 'SALE' ? addDays(now, SMS_BOOKING_FOLLOW_UP_DAYS) : null;
+  const plannedHandoverDate = opts.plannedHandoverDate ?? null;
 
   for (const unitId of unitIds) {
     const unit = unitsById.get(unitId);
     if (!unit) continue; // already handled above
 
     const line = await tx.smsOrderLine.create({
-      data: { orderId, unitId, status: 'BOOKED', bookedAt, followUpAt },
+      data: { orderId, unitId, status: 'BOOKED', bookedAt, followUpAt, plannedHandoverDate },
       select: { id: true },
     });
 
@@ -303,6 +334,7 @@ export async function createOrder(
       const order = await tx.smsOrder.create({
         data: {
           showroomId: input.showroomId,
+          kind: 'SALE',
           spkNumber: input.spkNumber,
           salesUserId: input.salesUserId,
           customerName: input.customerName,
@@ -322,6 +354,7 @@ export async function createOrder(
         performedByUserId: actor.userId,
         access,
         now,
+        kind: 'SALE',
       });
 
       await createAuditLog(tx, {
@@ -360,7 +393,7 @@ export async function addLinesToOrder(
     async (tx) => {
       const order = await tx.smsOrder.findUnique({
         where: { id: orderId },
-        select: { id: true, showroomId: true, spkNumber: true },
+        select: { id: true, kind: true, showroomId: true, spkNumber: true },
       });
       if (!order) throw new AppError(404, 'SMS_ORDER_NOT_FOUND', 'Order not found');
 
@@ -371,6 +404,7 @@ export async function addLinesToOrder(
         [order.showroomId],
         { code: 'SMS_ORDER_NOT_FOUND', message: 'Order not found' },
       );
+      assertOrderKind(order, 'SALE');
 
       const now = new Date();
       await bookUnits(tx, {
@@ -380,6 +414,7 @@ export async function addLinesToOrder(
         performedByUserId: actor.userId,
         access,
         now,
+        kind: 'SALE',
       });
 
       await createAuditLog(tx, {
@@ -404,6 +439,7 @@ export async function cancelLine(
   input: CancelLineInput,
   access: SmsAccess,
   actor: SmsActor,
+  kind: SmsOrderKind = 'SALE',
 ) {
   return runIdempotent(
     {
@@ -417,11 +453,12 @@ export async function cancelLine(
 
       assertCanActOn(
         access,
-        SMS_PERMISSIONS.ORDERS_MANAGE,
+        MANAGE_PERMISSION[kind],
         order.showroomId,
         [order.showroomId],
         { code: 'SMS_ORDER_NOT_FOUND', message: 'Order not found' },
       );
+      assertOrderKind(order, kind);
 
       if (line.status === 'CANCELLED') {
         return { lineId, alreadyDone: true as const, status: 'CANCELLED' as const };
@@ -486,6 +523,7 @@ export async function followUp(
       [order.showroomId],
       { code: 'SMS_ORDER_NOT_FOUND', message: 'Order not found' },
     );
+    assertOrderKind(order, 'SALE');
 
     if (line.status !== 'BOOKED') {
       throw new AppError(
@@ -548,7 +586,7 @@ export async function recordSale(
     async (tx) => {
       const order = await tx.smsOrder.findUnique({
         where: { id: orderId },
-        select: { id: true, showroomId: true, spkNumber: true },
+        select: { id: true, kind: true, showroomId: true, spkNumber: true },
       });
       if (!order) throw new AppError(404, 'SMS_ORDER_NOT_FOUND', 'Order not found');
 
@@ -559,6 +597,7 @@ export async function recordSale(
         [order.showroomId],
         { code: 'SMS_ORDER_NOT_FOUND', message: 'Order not found' },
       );
+      assertOrderKind(order, 'SALE');
 
       const lines = await repo.findLinesByOrder(tx, orderId, input.lineIds);
       const foundIds = new Set(lines.map((l) => l.id));
@@ -676,6 +715,7 @@ export async function confirmPickup(
         [order.showroomId],
         { code: 'SMS_ORDER_NOT_FOUND', message: 'Order not found' },
       );
+      assertOrderKind(order, 'SALE');
 
       if (line.status === 'PICKED_UP') {
         return {
@@ -765,7 +805,7 @@ export async function receiveSaleReturn(
       payload: { orderId, lineId, ...input },
     },
     async (tx) => {
-      const { line, unit } = await loadLineLocked(tx, orderId, lineId);
+      const { order, line, unit } = await loadLineLocked(tx, orderId, lineId);
 
       // Authorize: sms-orders:manage at unit.responsibleShowroomId.
       assertCanActOn(
@@ -775,6 +815,7 @@ export async function receiveSaleReturn(
         [unit.physicalLocationId, unit.responsibleShowroomId],
         { code: 'SMS_ORDER_NOT_FOUND', message: 'Order not found' },
       );
+      assertOrderKind(order, 'SALE');
 
       // Idempotent: already received.
       if (line.returnReceivedAt !== null) {

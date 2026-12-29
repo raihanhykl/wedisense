@@ -21,9 +21,14 @@ export const createRtoContractSchema = z.object({
    */
   contractNumber: z
     .string()
+    .trim()
     .min(1, 'contractNumber is required')
     .max(100)
-    .transform((s) => s.trim().replace(/\s+/g, ' ').toUpperCase()),
+    .transform((s) => s.replace(/\s+/g, ' ').toUpperCase()),
+  /** The admin matched the VIN on the frame before letting the motorcycle go. */
+  vinConfirmed: z.literal(true, {
+    errorMap: () => ({ message: 'vinConfirmed must be true — the VIN on the frame must be matched' }),
+  }),
   salesUserId: z.string().uuid('salesUserId must be a valid UUID'),
   customerName: z.string().min(1).max(255).optional(),
   customerPhone: z.string().max(50).optional(),

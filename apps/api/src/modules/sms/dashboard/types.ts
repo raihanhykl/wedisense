@@ -79,6 +79,18 @@ export interface StaleBookingTask {
   daysSinceBooking: number;
 }
 
+/** An RTO booking whose planned pickup date is today, has passed, or is not set. */
+export interface RtoPickupDueTask {
+  bookingId: string;
+  unitId: string;
+  vin: string;
+  customerName: string;
+  salesName: string | null;
+  plannedHandoverDate: Date | null;
+  /** 0 when the pickup is planned for today or has no date. */
+  daysOverdue: number;
+}
+
 /** An order line in SOLD status (unit physically present, waiting for customer pickup). */
 export interface AwaitingPickupTask {
   /** Order line id. */
@@ -164,6 +176,7 @@ export interface DashboardTasks {
   inspections: { data: InspectionTask[]; total: number };
   identityMismatches: { data: IdentityMismatchTask[]; total: number };
   staleBookings: { data: StaleBookingTask[]; total: number };
+  rtoPickupsDue: { data: RtoPickupDueTask[]; total: number };
   awaitingPickup: { data: AwaitingPickupTask[]; total: number };
   overdueShowUnits: { data: OverdueShowUnitTask[]; total: number };
   // Stage 4

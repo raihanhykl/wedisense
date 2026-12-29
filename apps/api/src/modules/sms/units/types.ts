@@ -4,6 +4,7 @@ import type {
   SmsInspectionReason,
   SmsInspectionResult,
   SmsVehicleCondition,
+  SmsOrderKind,
   SmsOrderLineStatus,
   SmsRtoOutcome,
   SmsRtoReturnKind,
@@ -74,7 +75,13 @@ export interface UnitEventTimeline {
 export interface UnitActiveOrderLine {
   id: string;
   orderId: string;
-  spkNumber: string;
+  kind: SmsOrderKind;
+  /** Null for an RTO booking. */
+  spkNumber: string | null;
+  customerName: string;
+  salesUserId: string | null;
+  /** RTO bookings only. */
+  plannedHandoverDate: Date | null;
   status: SmsOrderLineStatus;
   salesName: string | null;
   createdByName: string | null;

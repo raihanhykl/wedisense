@@ -90,6 +90,7 @@ export async function getUnit(id: string, access: SmsAccess) {
       physicalLocationId: raw.physicalLocationId,
       responsibleShowroomId: raw.responsibleShowroomId,
       activeOrderLineId: raw.activeOrderLineId,
+      activeOrderKind: unit.activeOrderLine?.kind ?? null,
       openRtoContractId: raw.openRtoContractId,
       openReturnRequestId: raw.openReturnRequestId,
       openShowLoanId: raw.openShowLoanId ?? null,
