@@ -18,6 +18,7 @@ import {
 import { createUnitWithEvent, recordUnitEvent, resolveEventDate } from '../lib/ledger.js';
 import { requireIdempotencyKey, runIdempotent } from '../lib/idempotency.js';
 import { createAuditLog } from '../lib/audit.js';
+import type { SortOrder } from '../lib/list-query.js';
 import {
   listWorkbookSheets,
   readSheetRows,
@@ -477,6 +478,10 @@ export async function listShipments(
     destinationLocationId?: string;
     state?: 'open' | 'complete' | 'all';
     search?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    sortBy?: 'createdAt' | 'dispatchDate' | 'batchNumber';
+    sortOrder?: SortOrder;
     page: number;
     limit: number;
   },
@@ -498,6 +503,10 @@ export async function listShipments(
     destinationLocationId: query.destinationLocationId,
     state: query.state ?? 'all',
     search: query.search,
+    dateFrom: query.dateFrom,
+    dateTo: query.dateTo,
+    sortBy: query.sortBy ?? 'createdAt',
+    sortOrder: query.sortOrder ?? 'desc',
     skip,
     take: query.limit,
   });

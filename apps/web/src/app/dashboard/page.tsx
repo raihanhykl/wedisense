@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { BarChart2, Boxes, TrendingUp, AlertTriangle, Menu } from "lucide-react";
 import ProtectedRoute from "@/components/shared/protected-route";
 import AppSidebar from "@/components/shared/app-sidebar";
@@ -13,7 +14,9 @@ import DepreciationChart from "@/components/dashboard/depreciation-chart";
 import RecentMovements from "@/components/dashboard/recent-movements";
 import AlertsPanel from "@/components/dashboard/alerts-panel";
 import { apiGet } from "@/lib/api";
+import { SYSTEM_HOME, landingPath } from "@/lib/systems";
 import { formatIDR } from "@/lib/utils";
+import { useAuthStore } from "@/stores/auth.store";
 import type {
   DashboardSummary,
   DashboardAlerts,
@@ -330,10 +333,28 @@ function DashboardContent() {
   );
 }
 
+/** Old links and bookmarks bring stock-only users here; send them to their own system. */
+function AssetUsersOnly({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const permissions = useAuthStore((s) => s.user?.permissions ?? NO_PERMISSIONS);
+  const target = landingPath(permissions);
+  const isStockOnly = target === SYSTEM_HOME.sms;
+
+  useEffect(() => {
+    if (isStockOnly) router.replace(target);
+  }, [isStockOnly, target, router]);
+
+  return isStockOnly ? null : <>{children}</>;
+}
+
+const NO_PERMISSIONS: string[] = [];
+
 export default function DashboardPage() {
   return (
     <ProtectedRoute>
-      <DashboardContent />
+      <AssetUsersOnly>
+        <DashboardContent />
+      </AssetUsersOnly>
     </ProtectedRoute>
   );
 }

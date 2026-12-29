@@ -10,6 +10,7 @@
 export type ObState =
   | "AVAILABLE"
   | "BOOKED"
+  | "RTO_BOOKED"
   | "SOLD_PENDING_PICKUP"
   | "ACTIVE_RTO"
   | "INSPECTION"
@@ -60,6 +61,9 @@ export interface ObPreviewRow {
   customerName: string | null;
   customerPhone: string | null;
   salesUserId: string | null;
+
+  // RTO_BOOKED
+  plannedHandoverDate: string | null;
 
   // ACTIVE_RTO / CUSTODY
   contractNumber: string | null;
@@ -116,6 +120,9 @@ export interface ObConfirmRow {
   customerName?: string;
   customerPhone?: string;
   salesUserId?: string | null;
+
+  // RTO_BOOKED
+  plannedHandoverDate?: string;
 
   // ACTIVE_RTO / CUSTODY
   contractNumber?: string;

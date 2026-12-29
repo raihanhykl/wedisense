@@ -7,6 +7,10 @@
  */
 import { useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { DateTimePicker } from "@/components/ui/date-picker";
+import { Textarea } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { newIdempotencyKey, smsPut, smsErrorMessage } from "@/lib/sms/client";
 import {
   nowDateTimeInputValue,
@@ -70,10 +74,10 @@ export function RecordSaleReturnDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-md rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent>
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">Record sale return</h2>
+          <DialogTitle>Record sale return</DialogTitle>
           <p className="mt-0.5 font-mono text-sm text-muted-foreground">{vin}</p>
         </div>
         <form onSubmit={(e) => void handleSubmit(e)}>
@@ -82,20 +86,19 @@ export function RecordSaleReturnDialog({
               <label className="mb-1 block text-sm font-medium">
                 Received at (WIB) <span className="text-destructive">*</span>
               </label>
-              <input
-                type="datetime-local"
-                required
+              <DateTimePicker
                 value={receivedAt}
+                onValueChange={setReceivedAt}
                 max={nowDateTimeInputValue()}
-                onChange={(e) => setReceivedAt(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                aria-label="Received at (WIB)"
+                required
               />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">
                 Reason <span className="text-destructive">*</span>
               </label>
-              <textarea
+              <Textarea
                 required
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
@@ -103,7 +106,6 @@ export function RecordSaleReturnDialog({
                 minLength={3}
                 maxLength={500}
                 placeholder="Why is the customer returning this motorcycle?"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
               <p className="mt-0.5 text-xs text-muted-foreground">{reason.length}/500</p>
             </div>
@@ -111,17 +113,17 @@ export function RecordSaleReturnDialog({
               <label className="mb-1 block text-sm font-medium">
                 Condition on arrival <span className="text-destructive">*</span>
               </label>
-              <select
-                required
+              <SelectField
                 value={condition}
-                onChange={(e) => setCondition(e.target.value as VehicleCondition | "")}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-              >
-                <option value="" disabled>Select condition</option>
-                {Object.entries(VEHICLE_CONDITION_LABEL).map(([val, label]) => (
-                  <option key={val} value={val}>{label}</option>
-                ))}
-              </select>
+                onValueChange={(value) => setCondition(value as VehicleCondition | "")}
+                options={Object.entries(VEHICLE_CONDITION_LABEL).map(([val, label]) => ({
+                  value: val,
+                  label,
+                }))}
+                placeholder="Select condition"
+                aria-label="Condition on arrival"
+                required
+              />
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
           </div>
@@ -137,7 +139,7 @@ export function RecordSaleReturnDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

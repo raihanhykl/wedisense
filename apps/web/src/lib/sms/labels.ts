@@ -30,7 +30,7 @@ export const UNIT_STATUS_LABEL: Record<SmsUnitStatus, string> = {
 /** One-line explanation shown under the status on the VIN card. */
 export const UNIT_STATUS_HINT: Record<SmsUnitStatus, string> = {
   AVAILABLE: "In the showroom and can be offered.",
-  BOOKED: "Locked for a customer through an SPK.",
+  BOOKED: "Locked for a customer through an SPK or an RTO booking.",
   SOLD_PENDING_PICKUP: "Sold. Still in the showroom until the customer picks it up.",
   PICKED_UP: "Handed over to the customer.",
   ACTIVE_RTO: "With the customer under a rent-to-own contract.",
@@ -207,6 +207,13 @@ export function formatBusinessDate(value: string | null | undefined): string {
 /** Today's date in WIB as `YYYY-MM-DD`, for date inputs. */
 export function todayInputValue(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(new Date());
+}
+
+/** Latest pickup date an RTO booking accepts: one year ahead, as the API enforces. */
+export function maxPlannedPickupDate(): string {
+  const date = new Date(`${todayInputValue()}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 365);
+  return date.toISOString().slice(0, 10);
 }
 
 /**

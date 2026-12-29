@@ -6,6 +6,7 @@
  */
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../lib/prisma.js';
+import { dateColumnRange, type SortOrder } from '../lib/list-query.js';
 import type { PrismaTransactionClient } from '../lib/types.js';
 import type { ShipmentCounts } from './types.js';
 
@@ -125,6 +126,10 @@ export async function listShipments(opts: {
   destinationLocationId?: string;
   state?: 'open' | 'complete' | 'all';
   search?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  sortBy: 'createdAt' | 'dispatchDate' | 'batchNumber';
+  sortOrder: SortOrder;
   skip: number;
   take: number;
 }) {
@@ -167,6 +172,7 @@ export async function listShipments(opts: {
     ...locationFilter,
     ...stateFilter,
     ...searchFilter,
+    dispatchDate: dateColumnRange(opts.dateFrom, opts.dateTo),
   };
 
   const [shipments, total] = await Promise.all([
@@ -176,7 +182,12 @@ export async function listShipments(opts: {
         destinationLocation: { select: { name: true } },
         originLocation: { select: { name: true } },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [
+        opts.sortBy === 'dispatchDate'
+          ? { dispatchDate: { sort: opts.sortOrder, nulls: 'last' } }
+          : { [opts.sortBy]: opts.sortOrder },
+        { id: 'asc' },
+      ],
       skip: opts.skip,
       take: opts.take,
     }),

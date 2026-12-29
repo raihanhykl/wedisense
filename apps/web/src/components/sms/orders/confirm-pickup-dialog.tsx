@@ -2,6 +2,10 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { DateTimePicker } from "@/components/ui/date-picker";
+import { Checkbox } from "@/components/ui/checkbox";
 import { newIdempotencyKey, smsPut, smsErrorMessage } from "@/lib/sms/client";
 import { nowDateTimeInputValue, wibDateTimeInputToIso } from "@/lib/sms/labels";
 import type { ConfirmPickupResult } from "@/lib/sms/orders-types";
@@ -61,10 +65,10 @@ export function ConfirmPickupDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-md rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent>
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">Confirm pickup</h2>
+          <DialogTitle>Confirm pickup</DialogTitle>
           <p className="mt-0.5 text-sm text-muted-foreground">
             The customer is taking this unit today. This action cannot be undone.
           </p>
@@ -82,45 +86,39 @@ export function ConfirmPickupDialog({
               <label className="mb-1 block text-sm font-medium">
                 Receiver name <span className="text-destructive">*</span>
               </label>
-              <input
-                type="text"
+              <Input
                 value={receiverName}
                 onChange={(e) => setReceiverName(e.target.value)}
                 placeholder="Full name of the person picking up"
                 maxLength={255}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
                 autoFocus
               />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Handover reference (optional)</label>
-              <input
-                type="text"
+              <Input
                 value={handoverReference}
                 onChange={(e) => setHandoverReference(e.target.value)}
                 placeholder="e.g. BPKB-001, receipt number"
                 maxLength={100}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Picked up at (WIB)</label>
-              <input
-                type="datetime-local"
+              <DateTimePicker
                 value={pickedUpAt}
+                onValueChange={setPickedUpAt}
                 max={nowDateTimeInputValue()}
-                onChange={(e) => setPickedUpAt(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                aria-label="Picked up at (WIB)"
               />
             </div>
 
             {/* VIN confirmation checkbox */}
             <label className="flex cursor-pointer items-start gap-3 rounded-md border border-amber-200 bg-amber-50 p-3">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={vinConfirmed}
-                onChange={(e) => setVinConfirmed(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-amber-400"
+                onCheckedChange={setVinConfirmed}
+                className="mt-0.5"
               />
               <span className="text-sm font-medium text-amber-900">
                 I matched the VIN on the frame to{" "}
@@ -148,7 +146,7 @@ export function ConfirmPickupDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

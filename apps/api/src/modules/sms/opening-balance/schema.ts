@@ -56,6 +56,7 @@ export const obConfirmRowSchema = z.object({
   state: z.enum([
     'AVAILABLE',
     'BOOKED',
+    'RTO_BOOKED',
     'SOLD_PENDING_PICKUP',
     'ACTIVE_RTO',
     'INSPECTION',
@@ -69,6 +70,9 @@ export const obConfirmRowSchema = z.object({
   customerName: z.string().max(255).optional(),
   customerPhone: z.string().max(50).optional(),
   salesUserId: z.string().uuid().nullable().optional(),
+
+  // ── RTO_BOOKED ──
+  plannedHandoverDate: isoDate.optional(),
 
   // ── ACTIVE_RTO ──
   contractNumber: z.string().max(100).optional(),

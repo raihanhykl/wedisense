@@ -2,6 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Input, Textarea } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { DateTimePicker } from "@/components/ui/date-picker";
+import { SelectField } from "@/components/ui/select-field";
 import { apiGet } from "@/lib/api";
 import {
   newIdempotencyKey,
@@ -114,10 +119,10 @@ export function NewReturnRequestDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-lg rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent className="max-w-lg">
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">New return request</h2>
+          <DialogTitle>New return request</DialogTitle>
           <p className="mt-0.5 text-sm text-muted-foreground">Requesting showroom: {toShowroom.name}</p>
         </div>
 
@@ -126,13 +131,12 @@ export function NewReturnRequestDialog({
             <label htmlFor="return-lookup-query" className="mb-1 block text-sm font-medium">
               Search by VIN, VIN suffix (≥ 5 characters), or RTO contract number
             </label>
-            <input
+            <Input
               id="return-lookup-query"
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="e.g. MHFBG3... or last 5 digits"
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               autoFocus
             />
             <p className="mt-1 text-xs text-muted-foreground">Only units in Active RTO at another showroom are shown.</p>
@@ -229,14 +233,13 @@ export function NewReturnRequestDialog({
                 <label className="mb-1 block text-sm font-medium">
                   Reason for return <span className="text-destructive">*</span>
                 </label>
-                <textarea
+                <Textarea
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   rows={3}
                   placeholder="Why is this motorcycle being returned? (3–500 characters)"
                   minLength={3}
                   maxLength={500}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
                   autoFocus
                   required
                 />
@@ -245,13 +248,7 @@ export function NewReturnRequestDialog({
 
               {/* Custody toggle */}
               <div className="flex items-center gap-3">
-                <input
-                  type="checkbox"
-                  id="has-custody"
-                  checked={hasCustody}
-                  onChange={(e) => setHasCustody(e.target.checked)}
-                  className="h-4 w-4 rounded border"
-                />
+                <Checkbox checked={hasCustody} onCheckedChange={setHasCustody} id="has-custody" />
                 <label htmlFor="has-custody" className="text-sm">
                   The motorcycle is already physically here (custody)
                 </label>
@@ -261,40 +258,35 @@ export function NewReturnRequestDialog({
                 <>
                   <div>
                     <label className="mb-1 block text-sm font-medium">Arrived at</label>
-                    <input
-                      type="datetime-local"
+                    <DateTimePicker
                       value={custodyReceivedAt}
-                      onChange={(e) => setCustodyReceivedAt(e.target.value)}
-                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                      onValueChange={setCustodyReceivedAt}
+                      aria-label="Arrived at"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-sm font-medium">Condition on arrival</label>
-                    <select
+                    <SelectField
                       value={condition}
-                      onChange={(e) => setCondition(e.target.value as VehicleCondition | "")}
-                      className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-                    >
-                      <option value="">Not specified</option>
-                      {Object.entries(VEHICLE_CONDITION_LABEL).map(([val, label]) => (
-                        <option key={val} value={val}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
+                      onValueChange={(value) => setCondition(value as VehicleCondition | "")}
+                      options={[
+                        { value: "", label: "Not specified" },
+                        ...Object.entries(VEHICLE_CONDITION_LABEL).map(([val, label]) => ({ value: val, label })),
+                      ]}
+                      aria-label="Condition on arrival"
+                    />
                   </div>
                 </>
               )}
 
               <div>
                 <label className="mb-1 block text-sm font-medium">Notes</label>
-                <textarea
+                <Textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   rows={2}
                   maxLength={500}
                   placeholder="Optional additional notes"
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
                 />
               </div>
 
@@ -320,7 +312,7 @@ export function NewReturnRequestDialog({
             </div>
           </form>
         )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

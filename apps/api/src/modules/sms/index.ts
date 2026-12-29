@@ -25,6 +25,7 @@ import { smsShowLoansRouter } from './show-loans/router.js';
 import { smsOrdersRouter } from './orders/router.js';
 import { smsPeopleRouter } from './people/router.js';
 import { smsReturnRequestsRouter } from './return-requests/router.js';
+import { smsRtoBookingsRouter } from './rto-bookings/router.js';
 import { smsRtoContractsRouter } from './rto-contracts/router.js';
 
 const router: RouterType = Router();
@@ -44,6 +45,7 @@ router.use('/show-loans', smsShowLoansRouter);
 router.use('/orders', smsOrdersRouter);
 router.use('/people', smsPeopleRouter);
 router.use('/return-requests', smsReturnRequestsRouter);
+router.use('/rto-bookings', smsRtoBookingsRouter);
 router.use('/rto-contracts', smsRtoContractsRouter);
 
 export { router as smsRouter };

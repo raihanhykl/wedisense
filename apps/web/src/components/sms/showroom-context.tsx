@@ -13,7 +13,9 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Store } from "lucide-react";
 import type { SmsPermission } from "@wedisense/shared";
+import { SelectField } from "@/components/ui/select-field";
 import { apiGet } from "@/lib/api";
 import { smsErrorMessage } from "@/lib/sms/client";
 
@@ -51,12 +53,20 @@ const STORAGE_KEY = "wedisense:sms:showroom";
 
 const ShowroomContext = createContext<ShowroomContextValue | null>(null);
 
-export function ShowroomProvider({ children }: { children: React.ReactNode }) {
+export function ShowroomProvider({
+  enabled,
+  children,
+}: {
+  /** False outside the stock pages: nothing is loaded there. */
+  enabled: boolean;
+  children: React.ReactNode;
+}) {
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["sms", "context"],
     queryFn: () => apiGet<SmsContextResponse>("/api/sms/context"),
     staleTime: 5 * 60 * 1000,
     retry: false,
+    enabled,
   });
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -109,36 +119,33 @@ export function ShowroomProvider({ children }: { children: React.ReactNode }) {
 export function useShowroom(): ShowroomContextValue {
   const value = useContext(ShowroomContext);
   if (!value) {
-    throw new Error("useShowroom must be used inside <ShowroomProvider> (the /admin/sms layout)");
+    throw new Error("useShowroom must be used inside <ShowroomProvider> (the /admin layout)");
   }
   return value;
 }
 
-/** Showroom picker for page headers. Renders plain text when there is only one choice. */
-export function ShowroomSwitcher({ className }: { className?: string }) {
+/**
+ * The active showroom, in the top bar of every stock page. Changing it here
+ * changes it for all of them. Plain text when there is only one to work in.
+ */
+export function ShowroomSwitcher() {
   const { showrooms, showroom, selectShowroom } = useShowroom();
   if (!showroom) return null;
-  if (showrooms.length === 1) {
-    return <span className={className ?? "text-sm font-medium"}>{showroom.name}</span>;
-  }
   return (
-    <label className="flex items-center gap-2 text-sm">
-      <span className="text-muted-foreground">Showroom</span>
-      <select
-        value={showroom.id}
-        onChange={(e) => selectShowroom(e.target.value)}
-        data-tour="sms-showroom-switcher"
-        className={
-          className ??
-          "h-9 max-w-[60vw] rounded-md border border-input bg-background px-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-ring"
-        }
-      >
-        {showrooms.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="flex min-w-0 items-center gap-2">
+      <Store className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+      {showrooms.length === 1 ? (
+        <span className="truncate text-sm font-medium">{showroom.name}</span>
+      ) : (
+        <SelectField
+          value={showroom.id}
+          onValueChange={selectShowroom}
+          options={showrooms.map((s) => ({ value: s.id, label: s.name }))}
+          aria-label="Active showroom"
+          data-tour="sms-showroom-switcher"
+          className="max-w-xs font-medium"
+        />
+      )}
+    </div>
   );
 }

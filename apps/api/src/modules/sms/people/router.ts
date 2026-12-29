@@ -17,6 +17,8 @@ import { AppError } from '../../../middleware/error-handler.js';
 import { prisma } from '../../../lib/prisma.js';
 
 const querySchema = z.object({
+  /** One known person, active or not: names the person a list is filtered by. */
+  id: z.string().uuid().optional(),
   search: z.string().max(255).optional(),
   limit: z.coerce.number().int().min(1).max(20).default(20),
 });
@@ -39,20 +41,22 @@ router.get(
       );
     }
 
-    const { search, limit } = querySchema.parse(req.query);
+    const { id, search, limit } = querySchema.parse(req.query);
 
-    const where = {
-      status: 'ACTIVE' as const,
-      deletedAt: null,
-      ...(search
-        ? {
-            OR: [
-              { name: { contains: search, mode: 'insensitive' as const } },
-              { employeeId: { contains: search, mode: 'insensitive' as const } },
-            ],
-          }
-        : {}),
-    };
+    const where = id
+      ? { id }
+      : {
+          status: 'ACTIVE' as const,
+          deletedAt: null,
+          ...(search
+            ? {
+                OR: [
+                  { name: { contains: search, mode: 'insensitive' as const } },
+                  { employeeId: { contains: search, mode: 'insensitive' as const } },
+                ],
+              }
+            : {}),
+        };
 
     const people = await prisma.user.findMany({
       where,

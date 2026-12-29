@@ -2,6 +2,8 @@
  * Frontend-facing types for the Stock Management System API responses.
  * These mirror the shapes returned by the SMS API modules.
  */
+import type { OrderKind } from "@/lib/sms/orders-types";
+
 
 // ── Shared references ──────────────────────────────────────────────────
 
@@ -95,6 +97,17 @@ export interface StaleBookingTask {
   daysSinceBooking: number;
 }
 
+/** An RTO booking whose planned pickup is today or already past. */
+export interface RtoPickupDueTask {
+  bookingId: string;
+  unitId: string;
+  vin: string;
+  customerName: string;
+  salesName: string | null;
+  plannedHandoverDate: string | null;
+  daysOverdue: number;
+}
+
 export interface AwaitingPickupTask {
   id: string;
   orderId: string;
@@ -170,6 +183,7 @@ export interface DashboardTasks {
   inspections: { data: InspectionTask[]; total: number };
   identityMismatches: { data: IdentityMismatchTask[]; total: number };
   staleBookings: { data: StaleBookingTask[]; total: number };
+  rtoPickupsDue: { data: RtoPickupDueTask[]; total: number };
   awaitingPickup: { data: AwaitingPickupTask[]; total: number };
   overdueShowUnits: { data: OverdueShowUnitTask[]; total: number };
   // Stage 4
@@ -228,9 +242,14 @@ export interface UnitEventTimeline {
 export interface UnitActiveOrderLine {
   id: string;
   orderId: string;
-  spkNumber: string;
+  kind: OrderKind;
+  /** Null for an RTO booking. */
+  spkNumber: string | null;
   status: string;
+  customerName: string;
+  salesUserId: string | null;
   salesName: string | null;
+  plannedHandoverDate: string | null;
   createdByName: string | null;
   bookedAt: string;
   followUpAt: string | null;

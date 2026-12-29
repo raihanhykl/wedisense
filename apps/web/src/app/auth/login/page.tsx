@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { apiPost } from "@/lib/api";
 import { useAuthStore, type AuthUser } from "@/stores/auth.store";
+import { landingPath } from "@/lib/systems";
 import PasswordInput from "@/components/shared/password-input";
 
 const loginSchema = z.object({
@@ -40,7 +41,7 @@ export default function LoginPage() {
     try {
       const res = await apiPost<LoginResponse>("/api/auth/login", data);
       setAuth(res.accessToken, res.user);
-      router.push("/dashboard");
+      router.push(landingPath(res.user.permissions));
     } catch {
       setServerError("Invalid email or password");
     }

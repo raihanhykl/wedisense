@@ -554,7 +554,16 @@ export default function UnitDetailPage() {
               data-tour="sms-unit-book"
               className="inline-flex items-center rounded-md bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700"
             >
-              Book
+              Book (SPK)
+            </Link>
+          )}
+          {unit.availableActions.includes("BOOK_RTO") && (
+            <Link
+              href={`/admin/sms/rto-orders/new?unitId=${unit.id}`}
+              data-tour="sms-unit-book-rto"
+              className="inline-flex items-center rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800 hover:bg-amber-100"
+            >
+              Book for RTO
             </Link>
           )}
           {unit.availableActions.includes("DISPATCH_SHOW") && (
@@ -693,17 +702,36 @@ export default function UnitDetailPage() {
         <div className="mt-4">
           <SectionCard title="Current booking">
             <div className="divide-y">
-              <DetailRow
-                label="SPK"
-                value={
-                  <Link
-                    href={`/admin/sms/orders/${unit.activeOrderLine.orderId}`}
-                    className="font-mono font-semibold text-primary hover:underline"
-                  >
-                    {unit.activeOrderLine.spkNumber}
-                  </Link>
-                }
-              />
+              {unit.activeOrderLine.kind === "RTO" ? (
+                <DetailRow
+                  label="Type"
+                  value={
+                    unit.activeOrderLine.status === "BOOKED" && can("sms-rto:manage") ? (
+                      <Link
+                        href={`/admin/sms/rto-orders?search=${encodeURIComponent(unit.vin)}`}
+                        className="font-semibold text-primary hover:underline"
+                      >
+                        RTO booking
+                      </Link>
+                    ) : (
+                      "RTO booking"
+                    )
+                  }
+                />
+              ) : (
+                <DetailRow
+                  label="SPK"
+                  value={
+                    <Link
+                      href={`/admin/sms/orders/${unit.activeOrderLine.orderId}`}
+                      className="font-mono font-semibold text-primary hover:underline"
+                    >
+                      {unit.activeOrderLine.spkNumber}
+                    </Link>
+                  }
+                />
+              )}
+              <DetailRow label="Customer" value={unit.activeOrderLine.customerName} />
               <DetailRow label="Line status" value={orderLineStatusLabel(unit.activeOrderLine.status)} />
               {unit.activeOrderLine.salesName && (
                 <DetailRow label="Sales" value={unit.activeOrderLine.salesName} />
@@ -712,6 +740,16 @@ export default function UnitDetailPage() {
                 <DetailRow label="Recorded by" value={unit.activeOrderLine.createdByName} />
               )}
               <DetailRow label="Booked" value={formatDate(unit.activeOrderLine.bookedAt)} />
+              {unit.activeOrderLine.kind === "RTO" && (
+                <DetailRow
+                  label="Planned pickup"
+                  value={
+                    unit.activeOrderLine.plannedHandoverDate
+                      ? formatBusinessDate(unit.activeOrderLine.plannedHandoverDate)
+                      : "Not set"
+                  }
+                />
+              )}
               {unit.activeOrderLine.followUpAt && (
                 <DetailRow
                   label="Follow up"
@@ -879,6 +917,15 @@ export default function UnitDetailPage() {
         <HandoverRtoDialog
           unitId={unit.id}
           unitVin={unit.vin}
+          booking={
+            unit.activeOrderLine?.kind === "RTO" && unit.activeOrderLine.status === "BOOKED"
+              ? {
+                  customerName: unit.activeOrderLine.customerName,
+                  salesUserId: unit.activeOrderLine.salesUserId,
+                  salesName: unit.activeOrderLine.salesName,
+                }
+              : undefined
+          }
           onClose={() => setDialog(null)}
           onSuccess={handleActionSuccess}
         />

@@ -1,12 +1,21 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { apiGetPaginated, type PaginationMeta } from "@/lib/api";
-import { smsErrorMessage } from "@/lib/sms/client";
 import { formatDateTime, INSPECTION_REASON_LABEL, INSPECTION_RESULT_LABEL } from "@/lib/sms/labels";
-import { useShowroom, ShowroomSwitcher } from "@/components/sms/showroom-context";
+import { DateRangePicker } from "@/components/ui/date-picker";
+import { SelectField } from "@/components/ui/select-field";
+import {
+  ListPagination,
+  ListTabs,
+  ListToolbar,
+  SortHeader,
+  filterWidth,
+  type SortChoice,
+} from "@/components/sms/list-controls";
+import { useShowroom } from "@/components/sms/showroom-context";
+import { useListParams } from "@/hooks/use-list-params";
+import { useOnShowroomChange, useSmsList } from "@/hooks/use-sms-list";
 import { InspectionQueueResultDialog } from "@/components/sms/inspection-queue-result-dialog";
 import { SMS_PERMISSIONS } from "@wedisense/shared";
 import { cn } from "@/lib/utils";
@@ -27,65 +36,53 @@ const RESULT_STYLE: Record<string, string> = {
   FAILED: "bg-red-100 text-red-800",
 };
 
+const DEFAULTS = {
+  result: "PENDING",
+  search: "",
+  reason: "",
+  dateFrom: "",
+  dateTo: "",
+  sortBy: "createdAt",
+  sortOrder: "desc",
+  page: "1",
+};
+
+const SORT_CHOICES: SortChoice[] = [
+  { label: "Opened, newest first", sortBy: "createdAt", sortOrder: "desc" },
+  { label: "Opened, oldest first", sortBy: "createdAt", sortOrder: "asc" },
+  { label: "VIN, A–Z", sortBy: "vin", sortOrder: "asc" },
+  { label: "VIN, Z–A", sortBy: "vin", sortOrder: "desc" },
+];
+
 function InspectionsInner() {
   const { showroom, can } = useShowroom();
-  const router = useRouter();
-  const searchParams = useSearchParams();
+  const { params, setParams } = useListParams(DEFAULTS);
+  const resultFilter =
+    RESULT_FILTER_TABS.find((t) => t.value === params.result)?.value ?? "PENDING";
+  const { search, reason, dateFrom, dateTo } = params;
+  const isFiltered = Boolean(search || reason || dateFrom || dateTo);
 
-  const urlResult = searchParams.get("result");
-  const initFilter: ResultFilter =
-    urlResult === "PASSED" || urlResult === "FAILED" || urlResult === "ALL"
-      ? urlResult
-      : "PENDING";
-
-  const [resultFilter, setResultFilter] = useState<ResultFilter>(initFilter);
-  const [page, setPage] = useState(1);
-
-  const [inspections, setInspections] = useState<InspectionRow[]>([]);
-  const [meta, setMeta] = useState<PaginationMeta>({ page: 1, limit: 20, total: 0, totalPages: 1 });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { rows: inspections, meta, loading, isUpdating, error, reload } = useSmsList<InspectionRow>(
+    "/api/sms/inspections",
+    {
+      ...params,
+      result: resultFilter === "ALL" ? undefined : resultFilter,
+      showroomId: showroom?.id,
+    },
+    { scope: `${showroom?.id}:${resultFilter}`, errorText: "Failed to load inspections." },
+  );
+  useOnShowroomChange(
+    showroom?.id,
+    useCallback(() => setParams({}), [setParams]),
+  );
 
   const [recordDialog, setRecordDialog] = useState<InspectionRow | null>(null);
 
   const canManage = can(SMS_PERMISSIONS.INSPECTIONS_MANAGE);
 
-  const load = useCallback(async () => {
-    if (!showroom) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const { data, meta: m } = await apiGetPaginated<InspectionRow[]>(
-        "/api/sms/inspections",
-        {
-          showroomId: showroom.id,
-          result: resultFilter !== "ALL" ? resultFilter : undefined,
-          page,
-          limit: 20,
-        },
-      );
-      setInspections(data);
-      setMeta(m);
-    } catch (err) {
-      setError(smsErrorMessage(err, "Failed to load inspections."));
-    } finally {
-      setLoading(false);
-    }
-  }, [showroom, resultFilter, page]);
-
-  useEffect(() => { void load(); }, [load]);
-
-  // Update URL
-  useEffect(() => {
-    const params = new URLSearchParams();
-    if (resultFilter !== "PENDING") params.set("result", resultFilter);
-    if (page > 1) params.set("page", String(page));
-    router.replace(`/admin/sms/inspections?${params.toString()}`, { scroll: false });
-  }, [resultFilter, page, router]);
-
   const handleResultSaved = () => {
     setRecordDialog(null);
-    void load();
+    reload();
   };
 
   return (
@@ -94,36 +91,43 @@ function InspectionsInner() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-xl font-bold tracking-tight">Inspections</h1>
-          <ShowroomSwitcher />
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="mb-4">
-        <div
-          role="tablist"
-          aria-label="Filter by result"
-          className="inline-flex rounded-md border bg-card p-0.5"
-        >
-          {RESULT_FILTER_TABS.map((t) => (
-            <button
-              key={t.value}
-              type="button"
-              role="tab"
-              aria-selected={resultFilter === t.value}
-              onClick={() => { setResultFilter(t.value); setPage(1); }}
-              className={cn(
-                "rounded-sm px-3 py-1 text-xs font-medium",
-                resultFilter === t.value
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <ListTabs
+        label="Inspection result"
+        tabs={RESULT_FILTER_TABS}
+        value={resultFilter}
+        onChange={(value) => setParams({ result: value })}
+      />
+      <ListToolbar
+        search={search}
+        onSearch={(value) => setParams({ search: value })}
+        searchPlaceholder="Search VIN"
+        busy={isUpdating}
+        activeCount={[search, reason, dateFrom || dateTo].filter(Boolean).length}
+        onClear={() => setParams({ search: "", reason: "", dateFrom: "", dateTo: "" })}
+        sort={params}
+        sortChoices={SORT_CHOICES}
+        onSort={setParams}
+      >
+        <SelectField
+          value={reason}
+          onValueChange={(value) => setParams({ reason: value })}
+          options={[
+            { value: "", label: "All reasons" },
+            ...Object.entries(INSPECTION_REASON_LABEL).map(([value, label]) => ({ value, label })),
+          ]}
+          aria-label="Reason"
+          className={filterWidth}
+        />
+        <DateRangePicker
+          label="Opened"
+          value={{ from: dateFrom, to: dateTo }}
+          onValueChange={({ from, to }) => setParams({ dateFrom: from, dateTo: to })}
+          className="md:w-72"
+        />
+      </ListToolbar>
 
       {/* Error */}
       {error && (
@@ -146,7 +150,7 @@ function InspectionsInner() {
         <div className="rounded-lg border bg-card p-8 text-center">
           <p className="text-sm font-medium">No inspections</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            {resultFilter === "PENDING"
+            {resultFilter === "PENDING" && !isFiltered
               ? "No units are currently pending inspection at this showroom."
               : "No inspections match the selected filter."}
           </p>
@@ -160,12 +164,12 @@ function InspectionsInner() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b bg-muted/40">
-                  <th className="px-4 py-3 text-left font-medium">VIN</th>
+                  <SortHeader column="vin" sort={params} onSort={setParams}>VIN</SortHeader>
                   <th className="px-4 py-3 text-left font-medium">Variant</th>
                   <th className="px-4 py-3 text-left font-medium">Reason</th>
                   <th className="px-4 py-3 text-left font-medium">Result</th>
                   <th className="px-4 py-3 text-left font-medium">Condition</th>
-                  <th className="px-4 py-3 text-left font-medium">Opened</th>
+                  <SortHeader column="createdAt" sort={params} onSort={setParams}>Opened</SortHeader>
                   <th className="px-4 py-3 text-left font-medium">Inspector</th>
                   {canManage && <th className="px-4 py-3 text-right font-medium">Action</th>}
                 </tr>
@@ -287,32 +291,7 @@ function InspectionsInner() {
             ))}
           </div>
 
-          {/* Pagination */}
-          {meta.totalPages > 1 && (
-            <div className="mt-4 flex items-center justify-between gap-3 text-sm">
-              <span className="text-muted-foreground">
-                Page {meta.page} of {meta.totalPages} · {meta.total} inspections
-              </span>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={meta.page <= 1}
-                  className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-accent disabled:opacity-40"
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPage((p) => Math.min(meta.totalPages, p + 1))}
-                  disabled={meta.page >= meta.totalPages}
-                  className="rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-accent disabled:opacity-40"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          )}
+          <ListPagination meta={meta} onPage={(page) => setParams({ page })} />
         </>
       )}
 

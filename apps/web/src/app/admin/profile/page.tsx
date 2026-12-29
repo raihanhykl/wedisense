@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { useAuthStore } from "@/stores/auth.store";
 import { useTour } from "@/hooks/use-tour";
 import { tTour } from "@/lib/tour-i18n";
+import { SYSTEM_HOME, accessibleSystems, rememberedSystem } from "@/lib/systems";
 import { TOURS_ENABLED } from "@/lib/feature-flags";
 
 /**
@@ -23,6 +24,9 @@ export default function ProfilePage() {
   const [restartingId, setRestartingId] = useState<string | null>(null);
 
   const lang = user?.preferredLanguage ?? "id";
+  const systems = accessibleSystems(user?.permissions ?? []);
+  const last = rememberedSystem();
+  const home = last && systems.includes(last) ? last : (systems[0] ?? "ams");
 
   if (!user) {
     // ProtectedRoute in admin/layout already gates this; defensive null
@@ -55,7 +59,7 @@ export default function ProfilePage() {
   return (
     <div className="mx-auto max-w-2xl p-4 md:p-6">
       <Link
-        href="/dashboard"
+        href={SYSTEM_HOME[home]}
         className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />

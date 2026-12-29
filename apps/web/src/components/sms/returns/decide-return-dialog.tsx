@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/input";
 import { newIdempotencyKey, smsPut, toSmsError } from "@/lib/sms/client";
 import type { ReturnRequestRow } from "@/lib/sms/returns-types";
 
@@ -49,10 +51,10 @@ export function DecideReturnDialog({ request, onClose, onSuccess }: DecideReturn
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-md rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent>
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">Decide return request</h2>
+          <DialogTitle>Decide return request</DialogTitle>
           <p className="mt-0.5 text-sm text-muted-foreground">
             {request.requestNumber} · VIN{" "}
             <span className="font-mono font-medium">{request.unit.vin}</span>
@@ -104,13 +106,12 @@ export function DecideReturnDialog({ request, onClose, onSuccess }: DecideReturn
                 <label className="mb-1 block text-sm font-medium">
                   Reason for rejection <span className="text-destructive">*</span>
                 </label>
-                <textarea
+                <Textarea
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   rows={3}
                   placeholder="Why is this return request being rejected?"
                   maxLength={500}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
                   autoFocus
                 />
                 <p className="mt-1 text-xs text-muted-foreground">{reason.length}/500</p>
@@ -149,7 +150,7 @@ export function DecideReturnDialog({ request, onClose, onSuccess }: DecideReturn
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

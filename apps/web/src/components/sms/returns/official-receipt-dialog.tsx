@@ -2,6 +2,10 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { DateTimePicker } from "@/components/ui/date-picker";
+import { SelectField } from "@/components/ui/select-field";
+import { Input, Textarea } from "@/components/ui/input";
 import { newIdempotencyKey, smsPut, smsErrorMessage } from "@/lib/sms/client";
 import { nowDateTimeInputValue, wibDateTimeInputToIso, VEHICLE_CONDITION_LABEL, type VehicleCondition } from "@/lib/sms/labels";
 import type { ReturnRequestRow } from "@/lib/sms/returns-types";
@@ -47,10 +51,10 @@ export function OfficialReceiptDialog({ request, onClose, onSuccess }: OfficialR
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-lg rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent className="max-w-lg">
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">Official receipt</h2>
+          <DialogTitle>Official receipt</DialogTitle>
           <p className="mt-0.5 text-sm text-muted-foreground">
             {request.requestNumber} · VIN{" "}
             <span className="font-mono font-medium">{request.unit.vin}</span>
@@ -81,11 +85,10 @@ export function OfficialReceiptDialog({ request, onClose, onSuccess }: OfficialR
               <label className="mb-1 block text-sm font-medium">
                 Officially received at <span className="text-destructive">*</span>
               </label>
-              <input
-                type="datetime-local"
+              <DateTimePicker
                 value={officialReceivedAt}
-                onChange={(e) => setOfficialReceivedAt(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                onValueChange={setOfficialReceivedAt}
+                aria-label="Officially received at"
                 required
               />
             </div>
@@ -94,41 +97,37 @@ export function OfficialReceiptDialog({ request, onClose, onSuccess }: OfficialR
               <label className="mb-1 block text-sm font-medium">
                 Condition <span className="text-destructive">*</span>
               </label>
-              <select
+              <SelectField
                 value={condition}
-                onChange={(e) => setCondition(e.target.value as VehicleCondition)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                onValueChange={(value) => setCondition(value as VehicleCondition)}
+                options={Object.entries(VEHICLE_CONDITION_LABEL).map(([val, label]) => ({
+                  value: val,
+                  label,
+                }))}
+                aria-label="Condition"
                 required
-              >
-                {Object.entries(VEHICLE_CONDITION_LABEL).map(([val, label]) => (
-                  <option key={val} value={val}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             <div>
               <label className="mb-1 block text-sm font-medium">Odometer (km)</label>
-              <input
+              <Input
                 type="number"
                 value={odometer}
                 onChange={(e) => setOdometer(e.target.value)}
                 placeholder="Leave blank if not recorded"
                 min={0}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
 
             <div>
               <label className="mb-1 block text-sm font-medium">Notes</label>
-              <textarea
+              <Textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={2}
                 maxLength={500}
                 placeholder="Inspection findings, remarks, etc."
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
 
@@ -153,7 +152,7 @@ export function OfficialReceiptDialog({ request, onClose, onSuccess }: OfficialR
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

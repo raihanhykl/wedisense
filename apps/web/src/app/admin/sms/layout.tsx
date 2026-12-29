@@ -1,6 +1,6 @@
 "use client";
 
-import { ShowroomProvider, useShowroom } from "@/components/sms/showroom-context";
+import { useShowroom } from "@/components/sms/showroom-context";
 
 /**
  * Shell for every Stock Management screen: resolves which showrooms the
@@ -61,9 +61,5 @@ function StockAccessGate({ children }: { children: React.ReactNode }) {
 }
 
 export default function SmsLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <ShowroomProvider>
-      <StockAccessGate>{children}</StockAccessGate>
-    </ShowroomProvider>
-  );
+  return <StockAccessGate>{children}</StockAccessGate>;
 }

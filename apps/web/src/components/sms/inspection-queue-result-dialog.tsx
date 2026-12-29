@@ -2,8 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { SelectField } from "@/components/ui/select-field";
+import { Input, Textarea } from "@/components/ui/input";
+import { DateTimePicker } from "@/components/ui/date-picker";
 import { newIdempotencyKey, smsPut, smsErrorMessage, isConflict } from "@/lib/sms/client";
-import { todayInputValue, VEHICLE_CONDITION_LABEL, INSPECTION_REASON_LABEL } from "@/lib/sms/labels";
+import { todayInputValue, VEHICLE_CONDITION_LABEL, INSPECTION_REASON_LABEL, wibDateTimeInputToIso, nowDateTimeInputValue } from "@/lib/sms/labels";
 import { apiGet } from "@/lib/api";
 import type { InspectionRow } from "@/lib/sms/shipments-types";
 import type { UserOption } from "@/lib/sms/types";
@@ -33,7 +37,7 @@ export function InspectionQueueResultDialog({
   const [findings, setFindings] = useState("");
   const [notes, setNotes] = useState("");
   const [inspectorUserId, setInspectorUserId] = useState("");
-  const [inspectedAt, setInspectedAt] = useState(todayInputValue() + "T09:00");
+  const [inspectedAt, setInspectedAt] = useState(nowDateTimeInputValue);
 
   const [userOptions, setUserOptions] = useState<UserOption[]>([]);
 
@@ -60,7 +64,7 @@ export function InspectionQueueResultDialog({
           findings: findings.trim() || null,
           notes: notes.trim() || null,
           inspectorUserId: inspectorUserId || undefined,
-          inspectedAt: inspectedAt ? new Date(inspectedAt).toISOString() : undefined,
+          inspectedAt: inspectedAt ? wibDateTimeInputToIso(inspectedAt) : undefined,
         },
         idempotencyKey,
       );
@@ -85,11 +89,11 @@ export function InspectionQueueResultDialog({
   const variantLabel = `${unit.variant.modelName} · ${unit.variant.variantName} · ${unit.variant.color}`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-lg rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent className="max-w-lg">
         {/* Header */}
         <div className="border-b px-6 py-4">
-          <h2 className="text-base font-semibold">Record inspection result</h2>
+          <DialogTitle>Record inspection result</DialogTitle>
           <div className="mt-1 space-y-0.5">
             <p className="font-mono text-sm break-all">{unit.vin}</p>
             <p className="text-sm text-muted-foreground">{variantLabel}</p>
@@ -129,30 +133,28 @@ export function InspectionQueueResultDialog({
           {/* Condition */}
           <div>
             <label className="text-sm font-medium">Condition after inspection</label>
-            <select
+            <SelectField
               value={condition}
-              onChange={(e) => setCondition(e.target.value)}
-              className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              <option value="">— not specified —</option>
-              {Object.entries(VEHICLE_CONDITION_LABEL).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
+              onValueChange={setCondition}
+              options={[
+                { value: "", label: "— not specified —" },
+                ...Object.entries(VEHICLE_CONDITION_LABEL).map(([k, v]) => ({ value: k, label: v })),
+              ]}
+              aria-label="Condition after inspection"
+              className="mt-1"
+            />
           </div>
 
           {/* Odometer */}
           <div>
             <label className="text-sm font-medium">Odometer (km)</label>
-            <input
+            <Input
               type="number"
               min={0}
               value={odometer}
               onChange={(e) => setOdometer(e.target.value)}
               placeholder="e.g. 12500"
-              className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="mt-1"
             />
           </div>
 
@@ -162,7 +164,7 @@ export function InspectionQueueResultDialog({
               Findings
               {result === "FAILED" && <span className="ml-1 text-destructive">*</span>}
             </label>
-            <textarea
+            <Textarea
               value={findings}
               onChange={(e) => setFindings(e.target.value)}
               rows={3}
@@ -171,48 +173,44 @@ export function InspectionQueueResultDialog({
                   ? "Describe the issues found (required)"
                   : "Any observations from the inspection"
               }
-              className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="mt-1"
             />
           </div>
 
           {/* Notes */}
           <div>
             <label className="text-sm font-medium">Additional notes</label>
-            <input
-              type="text"
+            <Input
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="mt-1"
             />
           </div>
 
           {/* Inspector */}
           <div>
             <label className="text-sm font-medium">Inspector (optional)</label>
-            <select
+            <SelectField
               value={inspectorUserId}
-              onChange={(e) => setInspectorUserId(e.target.value)}
-              className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              <option value="">— not specified —</option>
-              {userOptions.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                  {u.employeeId ? ` (${u.employeeId})` : ""}
-                </option>
-              ))}
-            </select>
+              onValueChange={setInspectorUserId}
+              options={[
+                { value: "", label: "— not specified —" },
+                ...userOptions.map((u) => ({ value: u.id, label: `${u.name}${u.employeeId ? ` (${u.employeeId})` : ""}` })),
+              ]}
+              aria-label="Inspector (optional)"
+              className="mt-1"
+            />
           </div>
 
           {/* Inspected at */}
           <div>
             <label className="text-sm font-medium">Inspected at</label>
-            <input
-              type="datetime-local"
+            <DateTimePicker
               value={inspectedAt}
-              max={new Date().toISOString().slice(0, 16)}
-              onChange={(e) => setInspectedAt(e.target.value)}
-              className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              onValueChange={setInspectedAt}
+              max={todayInputValue()}
+              aria-label="Inspected at"
+              className="mt-1"
             />
           </div>
 
@@ -245,7 +243,7 @@ export function InspectionQueueResultDialog({
             {submitting ? "Saving…" : "Save result"}
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -1,241 +1,23 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import { Input, Textarea } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiGet } from "@/lib/api";
 import { newIdempotencyKey, smsPost, toSmsError } from "@/lib/sms/client";
-import { variantLabel } from "@/lib/sms/labels";
-import { useShowroom, ShowroomSwitcher } from "@/components/sms/showroom-context";
-import { describeBookingConflict, type BookingConflictDetail, type CreateOrderResult, type PersonOption, type UnitPickerResult } from "@/lib/sms/orders-types";
+import { useShowroom } from "@/components/sms/showroom-context";
+import { PeoplePicker, VinPicker } from "@/components/sms/orders/pickers";
+import type { BookingConflictDetail, CreateOrderResult, PersonOption, UnitPickerResult } from "@/lib/sms/orders-types";
 
-// ── People picker ──────────────────────────────────────────────────────
-
-interface PeoplePickerProps {
-  value: PersonOption | null;
-  onSelect: (p: PersonOption | null) => void;
-  error?: string | null;
-}
-
-function PeoplePicker({ value, onSelect, error }: PeoplePickerProps) {
-  const [search, setSearch] = useState(value ? value.name : "");
-  const [results, setResults] = useState<PersonOption[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [open, setOpen] = useState(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const fetchPeople = useCallback(async (q: string) => {
-    setLoading(true);
-    try {
-      const data = await apiGet<PersonOption[]>("/api/sms/people", {
-        search: q || undefined,
-        limit: 20,
-      });
-      setResults(data);
-    } catch {
-      setResults([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      void fetchPeople(search);
-    }, 250);
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, [search, fetchPeople]);
-
-  // Load initial results
-  useEffect(() => {
-    void fetchPeople("");
-  }, [fetchPeople]);
-
-  const handleSelect = (p: PersonOption) => {
-    setSearch(p.name);
-    setOpen(false);
-    onSelect(p);
-  };
-
-  return (
-    <div className="relative">
-      <input
-        type="text"
-        value={search}
-        onChange={(e) => {
-          setSearch(e.target.value);
-          setOpen(true);
-          onSelect(null);
-        }}
-        onFocus={() => setOpen(true)}
-        placeholder="Search by name or employee ID"
-        className={`w-full rounded-md border bg-background px-3 py-2 text-sm ${error ? "border-destructive" : ""}`}
-      />
-      {value && (
-        <p className="mt-1 text-xs text-muted-foreground">
-          {value.employeeId ? `ID: ${value.employeeId}` : "No employee ID"}
-        </p>
-      )}
-      {open && results.length > 0 && (
-        <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-md border bg-popover shadow-md">
-          {loading && (
-            <div className="px-3 py-2 text-sm text-muted-foreground">Searching…</div>
-          )}
-          {results.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onMouseDown={() => handleSelect(p)}
-              className="flex w-full flex-col px-3 py-2 text-left text-sm hover:bg-accent"
-            >
-              <span className="font-medium">{p.name}</span>
-              {p.employeeId && (
-                <span className="text-xs text-muted-foreground">ID: {p.employeeId}</span>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ── VIN picker row ─────────────────────────────────────────────────────
+// ── Unit rows ──────────────────────────────────────────────────────────
 
 interface UnitRowData {
   rowId: string;
   unit: UnitPickerResult | null;
   conflict: BookingConflictDetail | null;
-}
-
-interface VinRowPickerProps {
-  showroomId: string;
-  value: UnitPickerResult | null;
-  excludeIds: string[];
-  conflict: BookingConflictDetail | null;
-  onSelect: (unit: UnitPickerResult | null) => void;
-}
-
-function VinRowPicker({ showroomId, value, excludeIds, conflict, onSelect }: VinRowPickerProps) {
-  const [search, setSearch] = useState(value?.vin ?? "");
-  const [results, setResults] = useState<UnitPickerResult[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [open, setOpen] = useState(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const fetchUnits = useCallback(
-    async (q: string) => {
-      if (q.length < 2) {
-        setResults([]);
-        return;
-      }
-      setLoading(true);
-      try {
-        const data = await apiGet<UnitPickerResult[]>("/api/sms/units", {
-          showroomId,
-          view: "ready",
-          search: q,
-          limit: 10,
-        });
-        setResults(data.filter((u) => !excludeIds.includes(u.id)));
-      } catch {
-        setResults([]);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [showroomId, excludeIds],
-  );
-
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      void fetchUnits(search);
-    }, 250);
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, [search, fetchUnits]);
-
-  const handleSelect = (unit: UnitPickerResult) => {
-    setSearch(unit.vin);
-    setOpen(false);
-    onSelect(unit);
-  };
-
-  return (
-    <div className="relative">
-      <input
-        type="text"
-        value={search}
-        onChange={(e) => {
-          setSearch(e.target.value);
-          setOpen(true);
-          if (!e.target.value) onSelect(null);
-        }}
-        onFocus={() => setOpen(true)}
-        placeholder="Search VIN (last 4+ chars)"
-        className={`w-full rounded-md border bg-background px-3 py-2 text-sm font-mono ${conflict ? "border-destructive" : ""}`}
-      />
-      {value && !conflict && (
-        <p className="mt-1 text-xs text-muted-foreground">{variantLabel(value.variant)}</p>
-      )}
-      {conflict && (
-        <div className="mt-1 rounded-md border border-destructive/40 bg-destructive/5 p-2 text-xs text-destructive">
-          <p className="font-medium">
-            {describeBookingConflict(conflict)}
-          </p>
-          {conflict.alternatives.length > 0 && (
-            <div className="mt-1">
-              <span className="text-muted-foreground">Alternatives: </span>
-              {conflict.alternatives.map((alt) => (
-                <button
-                  key={alt.id}
-                  type="button"
-                  onClick={() => {
-                    setSearch(alt.vin);
-                    onSelect({
-                      id: alt.id,
-                      vin: alt.vin,
-                      variant: { id: "", name: alt.variantName, color: alt.color, model: { id: "", code: "", name: alt.modelName } },
-                      physicalLocation: null,
-                      status: "AVAILABLE",
-                    });
-                  }}
-                  className="ml-1 font-mono underline hover:no-underline"
-                >
-                  {alt.vin}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-      {open && results.length > 0 && (
-        <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-md border bg-popover shadow-md">
-          {loading && (
-            <div className="px-3 py-2 text-sm text-muted-foreground">Searching…</div>
-          )}
-          {results.map((u) => (
-            <button
-              key={u.id}
-              type="button"
-              onMouseDown={() => handleSelect(u)}
-              className="flex w-full flex-col px-3 py-2 text-left text-sm hover:bg-accent"
-            >
-              <span className="font-mono font-semibold">{u.vin}</span>
-              <span className="text-xs text-muted-foreground">{variantLabel(u.variant)}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
 }
 
 // ── Main form ──────────────────────────────────────────────────────────
@@ -384,7 +166,6 @@ function NewOrderInner() {
 
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-bold tracking-tight sm:text-2xl">New SPK</h1>
-        <ShowroomSwitcher />
       </div>
 
       <form onSubmit={(e) => void handleSubmit(e)} className="mx-auto max-w-2xl space-y-6">
@@ -399,8 +180,7 @@ function NewOrderInner() {
               <label className="mb-1 block text-sm font-medium">
                 SPK number <span className="text-destructive">*</span>
               </label>
-              <input
-                type="text"
+              <Input
                 value={spkNumber}
                 onChange={(e) => setSpkNumber(e.target.value)}
                 placeholder="e.g. SPK-2026-001"
@@ -435,8 +215,7 @@ function NewOrderInner() {
               <label className="mb-1 block text-sm font-medium">
                 Customer name <span className="text-destructive">*</span>
               </label>
-              <input
-                type="text"
+              <Input
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="Full name"
@@ -451,39 +230,35 @@ function NewOrderInner() {
             {/* Customer phone */}
             <div>
               <label className="mb-1 block text-sm font-medium">Customer phone (optional)</label>
-              <input
+              <Input
                 type="tel"
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
                 placeholder="e.g. 081234567890"
                 maxLength={50}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
 
             {/* Customer ID number */}
             <div>
               <label className="mb-1 block text-sm font-medium">Customer ID number (optional)</label>
-              <input
-                type="text"
+              <Input
                 value={customerIdNumber}
                 onChange={(e) => setCustomerIdNumber(e.target.value)}
                 placeholder="KTP / identity number"
                 maxLength={100}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
 
             {/* Notes */}
             <div>
               <label className="mb-1 block text-sm font-medium">Notes (optional)</label>
-              <textarea
+              <Textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={2}
                 maxLength={2000}
                 placeholder="Any additional notes"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -501,7 +276,7 @@ function NewOrderInner() {
                   <div className="mb-1 text-xs font-medium text-muted-foreground">
                     Unit {idx + 1}
                   </div>
-                  <VinRowPicker
+                  <VinPicker
                     showroomId={showroom.id}
                     value={row.unit}
                     excludeIds={selectedIds.filter((id) => id !== row.unit?.id)}

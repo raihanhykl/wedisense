@@ -2,8 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { SelectField } from "@/components/ui/select-field";
+import { DatePicker, DateTimePicker } from "@/components/ui/date-picker";
+import { Input, Textarea } from "@/components/ui/input";
 import { newIdempotencyKey, smsPost, smsPut, smsErrorMessage } from "@/lib/sms/client";
-import { todayInputValue, INSPECTION_REASON_LABEL, INSPECTION_RESULT_LABEL, VEHICLE_CONDITION_LABEL } from "@/lib/sms/labels";
+import { todayInputValue, INSPECTION_REASON_LABEL, INSPECTION_RESULT_LABEL, VEHICLE_CONDITION_LABEL, wibDateTimeInputToIso, nowDateTimeInputValue } from "@/lib/sms/labels";
 import { apiGet } from "@/lib/api";
 import type { UnitInspectionSummary, UserOption } from "@/lib/sms/types";
 
@@ -40,14 +44,7 @@ export function InspectionDialog(props: InspectionDialogProps) {
   const [findings, setFindings] = useState("");
   const [resultNotes, setResultNotes] = useState("");
   const [inspectorUserId, setInspectorUserId] = useState("");
-  const [inspectedAt, setInspectedAt] = useState(() => {
-    // `datetime-local` works in the browser's LOCAL time, so build the
-    // default from local parts — `toISOString()` would show UTC, which is
-    // seven hours behind the wall clock in WIB.
-    const now = new Date();
-    const pad = (value: number) => String(value).padStart(2, "0");
-    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  });
+  const [inspectedAt, setInspectedAt] = useState(nowDateTimeInputValue);
   const [resultEventDate, setResultEventDate] = useState(todayInputValue());
 
   // User options for inspector picker
@@ -99,7 +96,7 @@ export function InspectionDialog(props: InspectionDialogProps) {
           findings: findings || null,
           notes: resultNotes || null,
           inspectorUserId: inspectorUserId || undefined,
-          inspectedAt: inspectedAt ? new Date(inspectedAt).toISOString() : undefined,
+          inspectedAt: inspectedAt ? wibDateTimeInputToIso(inspectedAt) : undefined,
           eventDate: resultEventDate,
         },
         idempotencyKey,
@@ -115,44 +112,40 @@ export function InspectionDialog(props: InspectionDialogProps) {
 
   if (props.mode === "start") {
     return (
-      <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-        <div className="w-full max-w-md rounded-lg bg-card shadow-xl">
+      <Dialog open onOpenChange={(open) => !open && !submitting && props.onClose()}>
+        <DialogContent>
           <div className="border-b px-5 py-4">
-            <h2 className="text-base font-semibold">Start inspection</h2>
+            <DialogTitle>Start inspection</DialogTitle>
           </div>
           <form onSubmit={(e) => void handleStart(e)}>
             <div className="space-y-4 p-5">
               <div>
                 <label className="mb-1 block text-sm font-medium">Reason</label>
-                <select
+                <SelectField
                   value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-                >
-                  {Object.entries(INSPECTION_REASON_LABEL).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={setReason}
+                  options={Object.entries(INSPECTION_REASON_LABEL).map(([k, v]) => ({
+                    value: k,
+                    label: v,
+                  }))}
+                  aria-label="Reason"
+                />
               </div>
               <div>
                 <label className="mb-1 block text-sm font-medium">Event date</label>
-                <input
-                  type="date"
+                <DatePicker
                   value={eventDate}
+                  onValueChange={setEventDate}
                   max={todayInputValue()}
-                  onChange={(e) => setEventDate(e.target.value)}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  aria-label="Event date"
                 />
               </div>
               <div>
                 <label className="mb-1 block text-sm font-medium">Notes (optional)</label>
-                <textarea
+                <Textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   rows={3}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
                 />
               </div>
               {error && <p className="text-sm text-destructive">{error}</p>}
@@ -175,17 +168,17 @@ export function InspectionDialog(props: InspectionDialogProps) {
               </button>
             </div>
           </form>
-        </div>
-      </div>
+        </DialogContent>
+      </Dialog>
     );
   }
 
   // Record result
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-lg rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && props.onClose()}>
+      <DialogContent className="max-w-lg">
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">Record inspection result</h2>
+          <DialogTitle>Record inspection result</DialogTitle>
           <p className="mt-0.5 text-xs text-muted-foreground capitalize">
             {INSPECTION_REASON_LABEL[props.inspection.reason] ?? props.inspection.reason}
           </p>
@@ -195,100 +188,85 @@ export function InspectionDialog(props: InspectionDialogProps) {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-sm font-medium">Result</label>
-                <select
+                <SelectField
                   value={result}
-                  onChange={(e) => setResult(e.target.value as "PASSED" | "FAILED")}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-                >
-                  {Object.entries(INSPECTION_RESULT_LABEL)
-                    .filter(([k]) => k !== "PENDING")
-                    .map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
-                </select>
+                  onValueChange={(value) => setResult(value as "PASSED" | "FAILED")}
+                  options={Object.entries(INSPECTION_RESULT_LABEL)
+                    .filter(([k]) => k !== "PENDING").map(([k, v]) => ({ value: k, label: v }))}
+                  aria-label="Result"
+                />
               </div>
               <div>
                 <label className="mb-1 block text-sm font-medium">Condition</label>
-                <select
+                <SelectField
                   value={condition}
-                  onChange={(e) => setCondition(e.target.value)}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-                >
-                  {Object.entries(VEHICLE_CONDITION_LABEL).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={setCondition}
+                  options={Object.entries(VEHICLE_CONDITION_LABEL).map(([k, v]) => ({
+                    value: k,
+                    label: v,
+                  }))}
+                  aria-label="Condition"
+                />
               </div>
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Odometer (km, optional)</label>
-              <input
+              <Input
                 type="number"
                 min={0}
                 value={odometer}
                 onChange={(e) => setOdometer(e.target.value)}
                 placeholder="e.g. 12500"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">
                 Findings {result === "FAILED" && <span className="text-destructive">*</span>}
               </label>
-              <textarea
+              <Textarea
                 value={findings}
                 onChange={(e) => setFindings(e.target.value)}
                 rows={3}
                 required={result === "FAILED"}
                 placeholder={result === "FAILED" ? "Required when failed" : "Optional"}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Notes (optional)</label>
-              <textarea
+              <Textarea
                 value={resultNotes}
                 onChange={(e) => setResultNotes(e.target.value)}
                 rows={2}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Inspector (optional)</label>
-              <select
+              <SelectField
                 value={inspectorUserId}
-                onChange={(e) => setInspectorUserId(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-              >
-                <option value="">— not specified —</option>
-                {userOptions.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}{u.employeeId ? ` (${u.employeeId})` : ""}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setInspectorUserId}
+                options={[
+                  { value: "", label: "— not specified —" },
+                  ...userOptions.map((u) => ({ value: u.id, label: `${u.name}${u.employeeId ? ` (${u.employeeId})` : ""}` })),
+                ]}
+                aria-label="Inspector (optional)"
+              />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Inspected at</label>
-              <input
-                type="datetime-local"
+              <DateTimePicker
                 value={inspectedAt}
-                onChange={(e) => setInspectedAt(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                onValueChange={setInspectedAt}
+                max={todayInputValue()}
+                aria-label="Inspected at"
               />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Event date</label>
-              <input
-                type="date"
+              <DatePicker
                 value={resultEventDate}
+                onValueChange={setResultEventDate}
                 max={todayInputValue()}
-                onChange={(e) => setResultEventDate(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                aria-label="Event date"
               />
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
@@ -311,7 +289,7 @@ export function InspectionDialog(props: InspectionDialogProps) {
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

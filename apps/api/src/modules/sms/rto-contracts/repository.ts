@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../../lib/prisma.js';
+import { dateColumnRange } from '../lib/list-query.js';
 import type { PrismaTransactionClient } from '../lib/types.js';
 import type { RtoContractFull } from './types.js';
 import type { ListRtoContractsQuery } from './schema.js';
@@ -92,7 +93,7 @@ export async function findMany(
     prisma.smsRtoContract.findMany({
       where,
       select: rtoContractSelect,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ [query.sortBy]: query.sortOrder }, { id: 'asc' }],
       skip,
       take,
     }),
@@ -131,8 +132,8 @@ function buildListWhere(
   if (query.status !== 'all') {
     switch (query.status) {
       case 'active':
-        // No closure yet.
-        filters.push({ closedAt: null });
+        // The motorcycle is still with the customer.
+        filters.push({ returnedAt: null, closedAt: null });
         break;
       case 'returned_open':
         // Physically returned (returnedAt set) but contract not closed.
@@ -143,6 +144,11 @@ function buildListWhere(
         break;
     }
   }
+
+  if (query.salesUserId) filters.push({ salesUserId: query.salesUserId });
+
+  const startDate = dateColumnRange(query.dateFrom, query.dateTo);
+  if (startDate) filters.push({ startDate });
 
   // Search: contract number, customer name, VIN.
   if (query.search) {

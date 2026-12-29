@@ -4,7 +4,7 @@
  * These are intentionally dependency-free (no Prisma, no I/O) so they can
  * be unit-tested directly without mocking infrastructure.
  */
-import type { SmsInspectionResult, SmsUnitStatus } from '@prisma/client';
+import type { SmsInspectionResult, SmsOrderKind, SmsUnitStatus } from '@prisma/client';
 import { SMS_PERMISSIONS } from '@wedisense/shared';
 
 export interface UnitForActions {
@@ -12,6 +12,8 @@ export interface UnitForActions {
   physicalLocationId: string | null;
   responsibleShowroomId: string;
   activeOrderLineId: string | null;
+  /** Kind of the order behind activeOrderLineId; null when not booked. */
+  activeOrderKind: SmsOrderKind | null;
   openRtoContractId: string | null;
   openReturnRequestId: string | null;
   openShowLoanId: string | null;
@@ -51,9 +53,10 @@ export interface ComputeActionsResult {
  *   RELEASE                  — status INSPECTION + INSPECTIONS_MANAGE + no open
  *                              commitments + latest inspection PASSED
  *   BOOK                     — status AVAILABLE + no active order line + ORDERS_MANAGE
+ *   BOOK_RTO                 — status AVAILABLE + no active order line + RTO_MANAGE
  *   DISPATCH_SHOW            — status AVAILABLE + no open show loan + SHOW_UNITS_MANAGE
  *   RETURN_SHOW              — status SHOW_UNIT + SHOW_UNITS_MANAGE
- *   HANDOVER_RTO             — status AVAILABLE/BOOKED + RTO_MANAGE at physical location
+ *   HANDOVER_RTO             — status AVAILABLE, or BOOKED for RTO, + RTO_MANAGE at physical location
  *   RECORD_RTO_RETURN        — status ACTIVE_RTO + open contract + RTO_MANAGE + no open return request
  *   CLOSE_RTO_CONTRACT       — open contract, motorcycle back (not ACTIVE_RTO / CUSTODY) + RTO_MANAGE
  *   TRANSFER_OWNERSHIP       — status ACTIVE_RTO + open contract + no open return request + RTO_MANAGE
@@ -114,6 +117,15 @@ export function computeAvailableActions(ctx: ActionContext): ComputeActionsResul
     actions.push('BOOK');
   }
 
+  // BOOK_RTO: same unit state, but governed by RTO_MANAGE.
+  if (
+    unit.status === 'AVAILABLE' &&
+    unit.activeOrderLineId === null &&
+    can(SMS_PERMISSIONS.RTO_MANAGE)
+  ) {
+    actions.push('BOOK_RTO');
+  }
+
   // DISPATCH_SHOW: unit is AVAILABLE, no open show loan, caller holds SHOW_UNITS_MANAGE.
   if (
     unit.status === 'AVAILABLE' &&
@@ -128,9 +140,10 @@ export function computeAvailableActions(ctx: ActionContext): ComputeActionsResul
     actions.push('RETURN_SHOW');
   }
 
-  // HANDOVER_RTO: unit is AVAILABLE or BOOKED, no open contract, RTO_MANAGE at physical location.
+  // HANDOVER_RTO: unit is AVAILABLE or booked for RTO (never through an SPK), no open contract, RTO_MANAGE at physical location.
   if (
-    (unit.status === 'AVAILABLE' || unit.status === 'BOOKED') &&
+    (unit.status === 'AVAILABLE' ||
+      (unit.status === 'BOOKED' && unit.activeOrderKind === 'RTO')) &&
     unit.openRtoContractId === null &&
     can(SMS_PERMISSIONS.RTO_MANAGE)
   ) {

@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { SelectField } from "@/components/ui/select-field";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Textarea } from "@/components/ui/input";
 import api, { apiGetBlob, apiGet } from "@/lib/api";
 import {
   smsPost,
@@ -138,6 +141,7 @@ function StepIndicator({ current }: { current: Step }) {
 const OB_STATE_LABEL: Record<ObState, string> = {
   AVAILABLE: "Ready",
   BOOKED: "Booked",
+  RTO_BOOKED: "Booked for RTO",
   SOLD_PENDING_PICKUP: "Sold · awaiting pickup",
   ACTIVE_RTO: "Active RTO",
   INSPECTION: "Inspection",
@@ -152,7 +156,8 @@ function obStateLabel(state: ObState | null): string {
 
 function obStateStyle(state: ObState | null): string {
   if (!state) return "bg-slate-100 text-slate-700";
-  // Every opening-balance state is also a unit status.
+  // An RTO booking is a booked unit; every other state is also a unit status.
+  if (state === "RTO_BOOKED") return UNIT_STATUS_STYLE.BOOKED;
   return UNIT_STATUS_STYLE[state];
 }
 
@@ -165,6 +170,13 @@ function StateDetails({ row }: { row: ObPreviewRow }) {
     if (row.spkNumber) parts.push(`SPK: ${row.spkNumber}`);
     if (row.customerName) parts.push(`Customer: ${row.customerName}`);
     if (row.customerPhone) parts.push(row.customerPhone);
+  }
+
+  if (row.state === "RTO_BOOKED") {
+    if (row.customerName) parts.push(`Customer: ${row.customerName}`);
+    if (row.customerPhone) parts.push(row.customerPhone);
+    if (row.plannedHandoverDate)
+      parts.push(`Pickup: ${formatBusinessDate(row.plannedHandoverDate)}`);
   }
 
   if (row.state === "ACTIVE_RTO" || row.state === "CUSTODY") {
@@ -484,6 +496,7 @@ export default function OpeningBalancePage() {
       if (r.customerName) row.customerName = r.customerName;
       if (r.customerPhone) row.customerPhone = r.customerPhone;
       if (r.salesUserId !== undefined) row.salesUserId = r.salesUserId;
+      if (r.plannedHandoverDate) row.plannedHandoverDate = r.plannedHandoverDate;
       if (r.contractNumber) row.contractNumber = r.contractNumber;
       if (r.contractStartDate) row.contractStartDate = r.contractStartDate;
       if (r.eventName) row.eventName = r.eventName;
@@ -610,7 +623,7 @@ export default function OpeningBalancePage() {
       data-tour="sms-opening-balance"
     >
       {/* Header */}
-      <div className="mb-5 flex items-start justify-between gap-4">
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight">
             Import opening balance
@@ -621,7 +634,7 @@ export default function OpeningBalancePage() {
             no prior history will be marked <strong>Opening balance</strong>.
           </p>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-2">
+        <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end sm:gap-2">
           <button
             type="button"
             onClick={() => void handleDownloadTemplate()}
@@ -654,18 +667,14 @@ export default function OpeningBalancePage() {
                 Showroom{" "}
                 <span className="text-destructive">*</span>
               </label>
-              <select
+              <SelectField
                 value={showroomId}
-                onChange={(e) => setShowroomId(e.target.value)}
-                className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              >
-                <option value="">— select showroom —</option>
-                {receivingShowrooms.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setShowroomId}
+                options={receivingShowrooms.map((s) => ({ value: s.id, label: s.name }))}
+                placeholder="— select showroom —"
+                aria-label="Showroom"
+                className="mt-1"
+              />
               <p className="mt-1 text-xs text-muted-foreground">
                 Default showroom for rows that have no showroom column.
               </p>
@@ -677,12 +686,12 @@ export default function OpeningBalancePage() {
                 Balance date{" "}
                 <span className="text-destructive">*</span>
               </label>
-              <input
-                type="date"
+              <DatePicker
                 value={balanceDate}
+                onValueChange={setBalanceDate}
                 max={todayInputValue()}
-                onChange={(e) => setBalanceDate(e.target.value)}
-                className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                aria-label="Balance date"
+                className="mt-1"
               />
               <p className="mt-1 text-xs text-muted-foreground">
                 The date your stock count was taken. Cannot be in the future.
@@ -782,7 +791,7 @@ export default function OpeningBalancePage() {
                   Copy the rows in Excel including the header row, then paste
                   here.
                 </p>
-                <textarea
+                <Textarea
                   value={pastedText}
                   onChange={(e) => {
                     setPastedText(e.target.value);
@@ -790,7 +799,7 @@ export default function OpeningBalancePage() {
                   }}
                   rows={8}
                   placeholder="Paste your Excel data here…"
-                  className="block w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="font-mono text-xs"
                   spellCheck={false}
                 />
               </div>
@@ -820,18 +829,17 @@ export default function OpeningBalancePage() {
           {inspectResult.sheets.length > 1 && (
             <div>
               <label className="text-sm font-medium">Sheet</label>
-              <select
+              <SelectField
                 value={selectedSheet}
-                onChange={(e) => void handleSheetChange(e.target.value)}
+                onValueChange={(value) => void handleSheetChange(value)}
+                options={inspectResult.sheets.map((s) => ({
+                  value: s.name,
+                  label: `${s.name} (${s.rowCount} rows)`,
+                }))}
+                aria-label="Sheet"
                 disabled={reInspecting}
-                className="mt-1 block w-full max-w-xs rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              >
-                {inspectResult.sheets.map((s) => (
-                  <option key={s.name} value={s.name}>
-                    {s.name} ({s.rowCount} rows)
-                  </option>
-                ))}
-              </select>
+                className="mt-1 max-w-xs"
+              />
             </div>
           )}
 
@@ -1089,39 +1097,23 @@ export default function OpeningBalancePage() {
                           {matchedVariant ? (
                             <span>{variantLabel(matchedVariant)}</span>
                           ) : (
-                            <select
+                            <SelectField
                               value={resolvedVariantId ?? ""}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                if (val) {
-                                  setVariantOverrides((prev) => ({
-                                    ...prev,
-                                    [row.row]: val,
-                                  }));
-                                } else {
-                                  setVariantOverrides((prev) => {
-                                    const next = { ...prev };
-                                    delete next[row.row];
-                                    return next;
-                                  });
-                                }
-                              }}
-                              className={cn(
-                                "h-7 w-full rounded-md border border-input bg-background px-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-ring",
-                                !resolvedVariantId && row.errors.length === 0
-                                  ? "border-amber-400"
-                                  : "",
-                              )}
-                            >
-                              <option value="">
-                                — select variant —
-                              </option>
-                              {variants.map((v) => (
-                                <option key={v.id} value={v.id}>
-                                  {v.model.name} · {v.name} · {v.color}
-                                </option>
-                              ))}
-                            </select>
+                              onValueChange={(val) =>
+                                setVariantOverrides((prev) => {
+                                  const next = { ...prev };
+                                  if (val) next[row.row] = val;
+                                  else delete next[row.row];
+                                  return next;
+                                })
+                              }
+                              options={[
+                                { value: "", label: "— select variant —" },
+                                ...variants.map((v) => ({ value: v.id, label: `${v.model.name} · ${v.name} · ${v.color}` })),
+                              ]}
+                              invalid={!resolvedVariantId && row.errors.length === 0}
+                              aria-label={`Variant for row ${row.row}`}
+                            />
                           )}
                         </td>
 

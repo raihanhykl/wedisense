@@ -7,6 +7,7 @@ import type {
   OpenShipmentTask,
   InspectionTask,
   IdentityMismatchTask,
+  RtoPickupDueTask,
   StaleBookingTask,
   AwaitingPickupTask,
   OverdueShowUnitTask,
@@ -302,7 +303,8 @@ export async function getStaleBookings(
   const where: Prisma.SmsOrderLineWhereInput = {
     status: 'BOOKED',
     followUpAt: { lte: now },
-    order: { showroomId },
+    // RTO bookings follow their planned pickup date (getRtoPickupsDue).
+    order: { showroomId, kind: 'SALE' },
   };
 
   const [lines, total] = await Promise.all([
@@ -330,12 +332,57 @@ export async function getStaleBookings(
   const data: StaleBookingTask[] = lines.map((l) => ({
     id: l.id,
     orderId: l.orderId,
-    spk: l.order.spkNumber,
+    spk: l.order.spkNumber ?? '',
     vin: l.unit.vin,
     salesName: l.order.sales?.name ?? null,
     bookedAt: l.bookedAt,
     followUpAt: l.followUpAt,
     daysSinceBooking: Math.floor((now.getTime() - l.bookedAt.getTime()) / MS_PER_DAY),
+  }));
+
+  return { data, total };
+}
+
+/**
+ * RTO bookings whose planned pickup date is today or has passed, plus bookings
+ * without a date (opening balance) so they cannot hold a unit unnoticed.
+ */
+export async function getRtoPickupsDue(
+  showroomId: string,
+  today: Date = businessToday(),
+): Promise<{ data: RtoPickupDueTask[]; total: number }> {
+  const where: Prisma.SmsOrderLineWhereInput = {
+    status: 'BOOKED',
+    order: { showroomId, kind: 'RTO' },
+    OR: [{ plannedHandoverDate: { lte: today } }, { plannedHandoverDate: null }],
+  };
+
+  const [lines, total] = await Promise.all([
+    prisma.smsOrderLine.findMany({
+      where,
+      take: TASK_LIMIT,
+      orderBy: { plannedHandoverDate: { sort: 'asc', nulls: 'last' } },
+      select: {
+        plannedHandoverDate: true,
+        unit: { select: { id: true, vin: true } },
+        order: {
+          select: { id: true, customerName: true, sales: { select: { name: true } } },
+        },
+      },
+    }),
+    prisma.smsOrderLine.count({ where }),
+  ]);
+
+  const data: RtoPickupDueTask[] = lines.map((l) => ({
+    bookingId: l.order.id,
+    unitId: l.unit.id,
+    vin: l.unit.vin,
+    customerName: l.order.customerName,
+    salesName: l.order.sales?.name ?? null,
+    plannedHandoverDate: l.plannedHandoverDate,
+    daysOverdue: l.plannedHandoverDate
+      ? Math.round((today.getTime() - l.plannedHandoverDate.getTime()) / MS_PER_DAY)
+      : 0,
   }));
 
   return { data, total };
@@ -373,7 +420,7 @@ export async function getAwaitingPickup(
   const data: AwaitingPickupTask[] = lines.map((l) => ({
     id: l.id,
     orderId: l.orderId,
-    spk: l.order.spkNumber,
+    spk: l.order.spkNumber ?? '',
     vin: l.unit.vin,
     soldAt: l.soldAt,
     daysWaiting: l.soldAt
@@ -667,7 +714,7 @@ export async function getSaleReturnsToDecide(
   const data: SaleReturnToDecideTask[] = lines.map((l) => ({
     lineId: l.id,
     orderId: l.orderId,
-    spk: l.order.spkNumber,
+    spk: l.order.spkNumber ?? '',
     unitId: l.unit.id,
     vin: l.unit.vin,
     returnReceivedAt: l.returnReceivedAt!,

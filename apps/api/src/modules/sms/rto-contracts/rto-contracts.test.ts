@@ -124,6 +124,7 @@ const baseUnit: SmsUnit = {
 const baseCreateInput = {
   unitId: UNIT_ID,
   contractNumber: 'RTO-2026-001',
+  vinConfirmed: true as const,
   salesUserId: SALES_USER_ID,
   customerName: 'Budi Santoso',
   customerPhone: '08123456789',

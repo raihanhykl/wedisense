@@ -2,6 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Input, Textarea } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { DatePicker } from "@/components/ui/date-picker";
 import { newIdempotencyKey, smsPost, smsErrorMessage, isConflict } from "@/lib/sms/client";
 import { todayInputValue } from "@/lib/sms/labels";
 import { apiGet } from "@/lib/api";
@@ -82,10 +86,10 @@ export function ShipmentFindingDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-md rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent>
         <div className="border-b px-6 py-4">
-          <h2 className="text-base font-semibold">Record a finding</h2>
+          <DialogTitle>Record a finding</DialogTitle>
           <p className="mt-0.5 text-sm text-muted-foreground">
             Use this when a motorcycle arrived with an identity that differs from the manifest.
             It will be held until the discrepancy is reconciled.
@@ -98,12 +102,11 @@ export function ShipmentFindingDialog({
             <label className="text-sm font-medium">
               Actual VIN on the unit <span className="text-destructive">*</span>
             </label>
-            <input
-              type="text"
+            <Input
               value={vin}
               onChange={(e) => setVin(e.target.value.toUpperCase())}
               placeholder="17-character chassis number"
-              className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="mt-1 font-mono"
               spellCheck={false}
               autoCapitalize="characters"
             />
@@ -112,11 +115,10 @@ export function ShipmentFindingDialog({
           {/* Engine number */}
           <div>
             <label className="text-sm font-medium">Engine number (optional)</label>
-            <input
-              type="text"
+            <Input
               value={engineNumber}
               onChange={(e) => setEngineNumber(e.target.value.toUpperCase())}
-              className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="mt-1 font-mono"
               spellCheck={false}
             />
           </div>
@@ -126,19 +128,18 @@ export function ShipmentFindingDialog({
             <label className="text-sm font-medium">
               Variant <span className="text-destructive">*</span>
             </label>
-            <select
+            <SelectField
               value={variantId}
-              onChange={(e) => setVariantId(e.target.value)}
+              onValueChange={setVariantId}
+              options={variants.map((v) => ({
+                value: v.id,
+                label: `${v.model.name} · ${v.name} · ${v.color}`,
+              }))}
+              placeholder="— select variant —"
+              aria-label="Variant"
               disabled={variantsLoading}
-              className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
-            >
-              <option value="">— select variant —</option>
-              {variants.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.model.name} · {v.name} · {v.color}
-                </option>
-              ))}
-            </select>
+              className="mt-1"
+            />
           </div>
 
           {/* Notes */}
@@ -146,12 +147,12 @@ export function ShipmentFindingDialog({
             <label className="text-sm font-medium">
               Notes <span className="text-destructive">*</span>
             </label>
-            <textarea
+            <Textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={3}
               placeholder="Describe how the actual identity differs from the manifest"
-              className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="mt-1"
             />
           </div>
 
@@ -159,12 +160,12 @@ export function ShipmentFindingDialog({
           <div>
             <label className="text-sm font-medium">
               Date found
-              <input
-                type="date"
+              <DatePicker
                 value={eventDate}
+                onValueChange={setEventDate}
                 max={todayInputValue()}
-                onChange={(e) => setEventDate(e.target.value)}
-                className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                aria-label="Event date"
+                className="mt-1"
               />
             </label>
           </div>
@@ -191,7 +192,7 @@ export function ShipmentFindingDialog({
             {submitting ? "Recording…" : "Record finding"}
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

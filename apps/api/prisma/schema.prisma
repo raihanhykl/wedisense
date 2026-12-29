@@ -1348,6 +1348,13 @@ enum SmsShipmentLineStatus {
   DISCREPANCY // arrived with a different identity — see the linked unit
 }
 
+/// SALE = sold through an SPK. RTO = booked for a rent-to-own customer: no SPK,
+/// and the contract number only exists on handover day.
+enum SmsOrderKind {
+  SALE
+  RTO
+}
+
 enum SmsOrderLineStatus {
   BOOKED
   SOLD
@@ -1645,18 +1652,20 @@ model SmsUnitEvent {
 // One SPK. Customer and sales are entered once and shared by every line.
 // spkNumber is typed by the admin from the paper document.
 model SmsOrder {
-  id               String   @id @default(uuid()) @db.Uuid
-  showroomId       String   @map("showroom_id") @db.Uuid
-  spkNumber        String   @map("spk_number")
-  salesUserId      String?  @map("sales_user_id") @db.Uuid
-  customerName     String   @map("customer_name")
-  customerPhone    String?  @map("customer_phone")
-  customerIdNumber String?  @map("customer_id_number")
-  notes            String?  @map("notes")
-  isOpeningBalance Boolean  @default(false) @map("is_opening_balance")
-  createdByUserId  String   @map("created_by_user_id") @db.Uuid
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  id               String       @id @default(uuid()) @db.Uuid
+  showroomId       String       @map("showroom_id") @db.Uuid
+  kind             SmsOrderKind @default(SALE) @map("kind")
+  /// Required for SALE, always null for RTO (enforced by the service).
+  spkNumber        String?      @map("spk_number")
+  salesUserId      String?      @map("sales_user_id") @db.Uuid
+  customerName     String       @map("customer_name")
+  customerPhone    String?      @map("customer_phone")
+  customerIdNumber String?      @map("customer_id_number")
+  notes            String?      @map("notes")
+  isOpeningBalance Boolean      @default(false) @map("is_opening_balance")
+  createdByUserId  String       @map("created_by_user_id") @db.Uuid
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
 
   showroom  Location       @relation("SmsOrderShowroom", fields: [showroomId], references: [id], onDelete: Restrict)
   sales     User?          @relation("SmsOrderSales", fields: [salesUserId], references: [id], onDelete: Restrict)
@@ -1666,6 +1675,7 @@ model SmsOrder {
   @@unique([showroomId, spkNumber])
   @@index([salesUserId])
   @@index([createdAt])
+  @@index([kind])
   @@map("sms_orders")
 }
 
@@ -1673,12 +1683,14 @@ model SmsOrder {
 // all tracked per line, so "1 of 2 picked up" is a count over lines. Who did
 // each step is recorded on the matching SmsUnitEvent.
 model SmsOrderLine {
-  id         String             @id @default(uuid()) @db.Uuid
-  orderId    String             @map("order_id") @db.Uuid
-  unitId     String             @map("unit_id") @db.Uuid
-  status     SmsOrderLineStatus @default(BOOKED) @map("status")
-  bookedAt   DateTime           @map("booked_at")
-  followUpAt DateTime?          @map("follow_up_at")
+  id                  String             @id @default(uuid()) @db.Uuid
+  orderId             String             @map("order_id") @db.Uuid
+  unitId              String             @map("unit_id") @db.Uuid
+  status              SmsOrderLineStatus @default(BOOKED) @map("status")
+  bookedAt            DateTime           @map("booked_at")
+  followUpAt          DateTime?          @map("follow_up_at")
+  /// RTO bookings only: the day the customer plans to collect the motorcycle.
+  plannedHandoverDate DateTime?          @map("planned_handover_date") @db.Date
 
   cancelledAt  DateTime? @map("cancelled_at")
   cancelReason String?   @map("cancel_reason")
@@ -1711,6 +1723,7 @@ model SmsOrderLine {
   @@index([orderId])
   @@index([unitId])
   @@index([status])
+  @@index([plannedHandoverDate])
   @@map("sms_order_lines")
 }
 

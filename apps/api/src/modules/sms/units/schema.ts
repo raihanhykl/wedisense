@@ -21,6 +21,11 @@ export const listUnitsQuerySchema = z.object({
   modelId: z.string().uuid().optional(),
   variantId: z.string().uuid().optional(),
   search: z.string().max(255).optional(),
+  /** 'true' = only units that were once on an RTO contract, 'false' = only units that never were. */
+  wasRto: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
   page: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().optional(),
   sortBy: z.enum(['vin', 'status', 'receivedAt', 'updatedAt']).default('vin'),

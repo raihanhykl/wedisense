@@ -70,6 +70,7 @@ export const OB_FIELD_SYNONYMS: Record<string, string[]> = {
   customerName: ['nama pelanggan', 'customer', 'customer name', 'nama customer', 'nama pembeli'],
   customerPhone: ['telp pelanggan', 'hp pelanggan', 'customer phone', 'no telp'],
   sales: ['sales', 'salesperson', 'nama sales', 'karyawan sales'],
+  plannedHandoverDate: ['rencana ambil', 'tanggal rencana ambil', 'planned pickup', 'planned pickup date'],
   contractNumber: ['nomor kontrak', 'no kontrak', 'contract number', 'contract no', 'no. kontrak'],
   contractStartDate: ['tanggal kontrak', 'contract start', 'contract start date', 'tanggal mulai kontrak'],
   eventName: ['nama event', 'event name', 'nama pameran', 'event'],
@@ -158,6 +159,7 @@ function extractRawRows(rows: string[][], headerRowIndex: number, mapping: Field
       customerName: getCell(cells, mapping, 'customerName'),
       customerPhone: getCell(cells, mapping, 'customerPhone'),
       sales: getCell(cells, mapping, 'sales'),
+      plannedHandoverDate: getCell(cells, mapping, 'plannedHandoverDate'),
       contractNumber: getCell(cells, mapping, 'contractNumber'),
       contractStartDate: getCell(cells, mapping, 'contractStartDate'),
       eventName: getCell(cells, mapping, 'eventName'),
@@ -480,7 +482,8 @@ export async function confirmBalance(
           {
             event: {
               type: 'OPENING_BALANCE',
-              status: state,
+              // "Booked for RTO" is a kind of booking, not a unit status.
+              status: state === 'RTO_BOOKED' ? 'BOOKED' : state,
               physicalLocationId,
               responsibleShowroomId: showroomId,
             },
@@ -523,6 +526,37 @@ export async function confirmBalance(
           });
 
           // Set pointer
+          await tx.smsUnit.update({
+            where: { id: unit.id },
+            data: { activeOrderLineId: orderLine.id },
+          });
+        }
+
+        // ── RTO_BOOKED: one RTO order per unit, no SPK and no contract yet ───
+        if (state === 'RTO_BOOKED') {
+          const orderLine = await tx.smsOrderLine.create({
+            data: {
+              order: {
+                create: {
+                  showroomId,
+                  kind: 'RTO',
+                  salesUserId: row.salesUserId ?? null,
+                  customerName: row.customerName!,
+                  customerPhone: row.customerPhone ?? null,
+                  isOpeningBalance: true,
+                  createdByUserId: actor.userId,
+                },
+              },
+              unit: { connect: { id: unit.id } },
+              status: 'BOOKED',
+              bookedAt: balanceDate,
+              plannedHandoverDate: row.plannedHandoverDate
+                ? new Date(`${row.plannedHandoverDate}T00:00:00.000Z`)
+                : null,
+            },
+          });
+          ordersCreated++;
+
           await tx.smsUnit.update({
             where: { id: unit.id },
             data: { activeOrderLineId: orderLine.id },
@@ -687,6 +721,7 @@ const TEMPLATE_COLUMNS: TemplateColumn[] = [
   { header: 'Nama Customer', key: 'customerName', width: 25, required: false },
   { header: 'HP Customer', key: 'customerPhone', width: 18, required: false },
   { header: 'Sales', key: 'sales', width: 20, required: false },
+  { header: 'Rencana Ambil', key: 'plannedHandoverDate', width: 18, required: false },
   { header: 'Nomor Kontrak', key: 'contractNumber', width: 22, required: false },
   { header: 'Tanggal Kontrak', key: 'contractStartDate', width: 18, required: false },
   { header: 'Nama Event', key: 'eventName', width: 25, required: false },
@@ -700,6 +735,7 @@ const EXAMPLE_ROWS: Array<Partial<Record<string, string>>> = [
   { vin: 'MH1JFB118NK000001', engineNumber: 'JFB1E-1000001', model: 'Model X', variant: 'Standard', color: 'Merah', state: 'siap', showroom: 'JKT-01' },
   { vin: 'MH1JFB118NK000002', model: 'Model X', variant: 'Standard', color: 'Putih', state: 'booking', showroom: 'JKT-01', spkNumber: 'SPK-001', customerName: 'Budi Santoso', customerPhone: '081234567890', sales: 'Ahmad' },
   { vin: 'MH1JFB118NK000003', model: 'Model X', variant: 'Pro', color: 'Hitam', state: 'terjual', showroom: 'JKT-01', spkNumber: 'SPK-002', customerName: 'Siti Rahayu', customerPhone: '082345678901', sales: 'Ahmad' },
+  { vin: 'MH1JFB118NK000008', model: 'Model X', variant: 'Pro', color: 'Hitam', state: 'booking rto', showroom: 'JKT-01', customerName: 'Joko Susilo', customerPhone: '084567890123', sales: 'Ahmad', plannedHandoverDate: '2025-02-01' },
   { vin: 'MH1JFB118NK000004', model: 'Model X', variant: 'Pro', color: 'Biru', state: 'rto aktif', showroom: 'JKT-01', contractNumber: 'KTR-001', customerName: 'Hendra Wijaya', customerPhone: '083456789012', sales: 'Budi', contractStartDate: '2025-01-01' },
   { vin: 'MH1JFB118NK000005', model: 'Model X', variant: 'Standard', color: 'Abu-abu', state: 'inspeksi', showroom: 'JKT-01' },
   { vin: 'MH1JFB118NK000006', model: 'Model X', variant: 'Pro', color: 'Hijau', state: 'pameran', showroom: 'JKT-01', eventName: 'IIMS 2025', eventLocation: 'JIExpo Kemayoran', expectedReturnDate: '2025-12-31' },
@@ -763,6 +799,7 @@ export async function buildTemplate(): Promise<Buffer> {
   const stateValues = [
     ['siap / ready / available', 'Unit tersedia di showroom'],
     ['booking / booked', 'Unit sudah dipesan — butuh Nomor SPK & Nama Customer'],
+    ['booking rto / rto booked', 'Sudah dipesan untuk RTO, kontrak belum dibuat — butuh Nama Customer, tanpa Nomor SPK. Rencana Ambil opsional'],
     ['terjual / sold / terjual belum diambil', 'Sudah terjual, belum diambil — butuh Nomor SPK & Nama Customer'],
     ['rto aktif / active rto', 'Aktif RTO — butuh Nomor Kontrak & Nama Customer'],
     ['inspeksi / inspection', 'Sedang dalam proses inspeksi'],
@@ -789,9 +826,10 @@ function getColumnDescription(key: string): string {
     showroom: 'Kode atau nama showroom yang bertanggung jawab',
     notes: 'Catatan tambahan',
     spkNumber: 'Nomor SPK (wajib untuk BOOKED dan SOLD)',
-    customerName: 'Nama customer (wajib untuk BOOKED, SOLD, RTO, CUSTODY)',
+    customerName: 'Nama customer (wajib untuk BOOKED, BOOKING RTO, SOLD, RTO, CUSTODY)',
     customerPhone: 'Nomor HP customer',
     sales: 'Nama atau ID karyawan sales',
+    plannedHandoverDate: 'Rencana tanggal customer RTO mengambil motor (opsional, khusus BOOKING RTO, YYYY-MM-DD)',
     contractNumber: 'Nomor kontrak RTO (wajib untuk RTO dan CUSTODY)',
     contractStartDate: 'Tanggal mulai kontrak (YYYY-MM-DD)',
     eventName: 'Nama event pameran (wajib untuk SHOW_UNIT)',
@@ -811,7 +849,7 @@ function toIsoDate(d: Date): string {
 
 /**
  * Determine physicalLocationId based on state invariant.
- * - AVAILABLE, BOOKED, SOLD_PENDING_PICKUP, INSPECTION: responsible showroom
+ * - AVAILABLE, BOOKED, RTO_BOOKED, SOLD_PENDING_PICKUP, INSPECTION: responsible showroom
  * - ACTIVE_RTO, SHOW_UNIT: null (not in a showroom)
  * - CUSTODY: heldAtShowroomId (the showroom holding the motorcycle)
  */
@@ -823,6 +861,7 @@ function physicalLocationForState(
   switch (state) {
     case 'AVAILABLE':
     case 'BOOKED':
+    case 'RTO_BOOKED':
     case 'SOLD_PENDING_PICKUP':
     case 'INSPECTION':
       return showroomId;

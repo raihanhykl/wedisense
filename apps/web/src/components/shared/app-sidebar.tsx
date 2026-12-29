@@ -1,13 +1,21 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { X } from "lucide-react";
+import { ArrowLeftRight, X } from "lucide-react";
 import { useAuthStore } from "@/stores/auth.store";
 import { usePermission } from "@/hooks/use-permission";
 import { cn } from "@/lib/utils";
 import { TOURS_ENABLED } from "@/lib/feature-flags";
+import {
+  SYSTEM_HOME,
+  accessibleSystems,
+  rememberSystem,
+  rememberedSystem,
+  systemOfPath,
+  type SystemKey,
+} from "@/lib/systems";
 
 interface NavItem {
   label: string;
@@ -58,9 +66,11 @@ const navItems: NavItem[] = [
   { label: "Settings", href: "/admin/settings/company", permission: "settings:manage" },
 ];
 
-// Stock Management System (motorcycle units per VIN). A separate section so
-// showroom admins find their daily screens at the top of the menu. Every
-// item is permission-gated, so users without a stock role never see it.
+// Pages that serve both systems, shown under the stock menu as well.
+const sharedNavItems = navItems.filter((item) => systemOfPath(item.href) === null);
+
+// Stock Management System (motorcycle units per VIN). Every item is
+// permission-gated, so users without a stock role never see it.
 const STOCK_VIEW = "sms-stock:view";
 const stockNavItems: NavItem[] = [
   { label: "My Showroom Stock", href: "/admin/sms", permission: STOCK_VIEW },
@@ -71,6 +81,12 @@ const stockNavItems: NavItem[] = [
     label: "Orders (SPK)",
     href: "/admin/sms/orders",
     permission: "sms-orders:manage",
+    matchPrefix: true,
+  },
+  {
+    label: "RTO Orders",
+    href: "/admin/sms/rto-orders",
+    permission: "sms-rto:manage",
     matchPrefix: true,
   },
   {
@@ -152,8 +168,21 @@ export default function AppSidebar({ open, onClose }: AppSidebarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const userName = useAuthStore((s) => s.user?.name ?? "");
-  const hasStockAccess = usePermission(STOCK_VIEW);
+  const permissions = useAuthStore((s) => s.user?.permissions);
   const logout = useAuthStore((s) => s.logout);
+
+  // Show the menu of the system this page belongs to. On a page both systems
+  // share, keep the one the user came from.
+  const systems = accessibleSystems(permissions ?? []);
+  const pathSystem = systemOfPath(pathname);
+  const [lastSystem, setLastSystem] = useState<SystemKey | null>(null);
+  useEffect(() => {
+    if (pathSystem) rememberSystem(pathSystem);
+    setLastSystem(pathSystem ?? rememberedSystem());
+  }, [pathSystem]);
+  const candidate = pathSystem ?? lastSystem;
+  const system = candidate && systems.includes(candidate) ? candidate : (systems[0] ?? "ams");
+  const otherSystem = systems.find((s) => s !== system);
 
   // Auto-close on route change. Without this the drawer stays open after a
   // nav-link click on mobile, leaving the user staring at the menu when they
@@ -218,10 +247,12 @@ export default function AppSidebar({ open, onClose }: AppSidebarProps) {
       >
         {/* Brand */}
         <div className="flex items-center justify-between border-b px-4 py-4">
-          <div>
-            <h2 className="text-lg font-bold tracking-tight">Wedisense</h2>
-            <p className="text-xs text-muted-foreground">Asset Management</p>
-          </div>
+          <Link
+            href={otherSystem ? "/" : SYSTEM_HOME[system]}
+            className="text-lg font-bold tracking-tight"
+          >
+            Wedisense
+          </Link>
           {/* Close button — mobile only. Easier thumb target than the
               backdrop tap, and avoids accidentally tapping a nav link below. */}
           <button
@@ -236,19 +267,35 @@ export default function AppSidebar({ open, onClose }: AppSidebarProps) {
 
         {/* Navigation */}
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" data-tour="sidebar-nav">
-          {hasStockAccess && (
+          {system === "sms" ? (
             <>
               <NavSectionLabel>Stock</NavSectionLabel>
               {stockNavItems.map((item) => (
                 <NavLink key={item.href} item={item} onNavigate={onClose} />
               ))}
-              <NavSectionLabel>Assets</NavSectionLabel>
+              <NavSectionLabel>General</NavSectionLabel>
+              {sharedNavItems.map((item) => (
+                <NavLink key={item.href} item={item} onNavigate={onClose} />
+              ))}
             </>
+          ) : (
+            navItems.map((item) => <NavLink key={item.href} item={item} onNavigate={onClose} />)
           )}
-          {navItems.map((item) => (
-            <NavLink key={item.href} item={item} onNavigate={onClose} />
-          ))}
         </nav>
+
+        {otherSystem && (
+          <div className="border-t px-3 py-2">
+            <Link
+              href={SYSTEM_HOME[otherSystem]}
+              onClick={onClose}
+              data-tour="switch-system"
+              className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors hover:bg-accent"
+            >
+              <ArrowLeftRight className="h-4 w-4 text-muted-foreground" />
+              Switch to {otherSystem.toUpperCase()}
+            </Link>
+          </div>
+        )}
 
         {/* User section */}
         <div className="border-t px-4 py-3">

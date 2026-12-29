@@ -38,8 +38,13 @@ type SortColumn = 'vin' | 'status' | 'receivedAt' | 'updatedAt';
 function buildOrderBy(
   sortBy: SortColumn,
   sortOrder: 'asc' | 'desc',
-): Prisma.SmsUnitOrderByWithRelationInput {
-  return { [sortBy]: sortOrder };
+): Prisma.SmsUnitOrderByWithRelationInput[] {
+  // The id keeps pages stable when many units share the same value.
+  const primary =
+    sortBy === 'receivedAt'
+      ? { receivedAt: { sort: sortOrder, nulls: 'last' as const } }
+      : { [sortBy]: sortOrder };
+  return [primary, { id: 'asc' }];
 }
 
 export async function findMany(opts: {
@@ -48,6 +53,7 @@ export async function findMany(opts: {
   modelId?: string;
   variantId?: string;
   search?: string;
+  wasRto?: boolean;
   sortBy: SortColumn;
   sortOrder: 'asc' | 'desc';
   skip: number;
@@ -61,6 +67,7 @@ export async function findMany(opts: {
   } else if (opts.modelId) {
     extraFilters.variant = { modelId: opts.modelId };
   }
+  if (opts.wasRto !== undefined) extraFilters.wasRto = opts.wasRto;
   if (opts.search) {
     extraFilters.OR = [
       { vin: { contains: opts.search, mode: 'insensitive' } },
@@ -141,9 +148,12 @@ export async function findById(id: string): Promise<UnitDetail | null> {
           status: true,
           bookedAt: true,
           followUpAt: true,
+          plannedHandoverDate: true,
           order: {
             select: {
               id: true,
+              kind: true,
+              customerName: true,
               spkNumber: true,
               sales: { select: { id: true, name: true } },
               createdBy: { select: { id: true, name: true } },
@@ -246,7 +256,11 @@ export async function findById(id: string): Promise<UnitDetail | null> {
     ? {
         id: unit.activeOrderLine.id,
         orderId: unit.activeOrderLine.order.id,
+        kind: unit.activeOrderLine.order.kind,
         spkNumber: unit.activeOrderLine.order.spkNumber,
+        customerName: unit.activeOrderLine.order.customerName,
+        salesUserId: unit.activeOrderLine.order.sales?.id ?? null,
+        plannedHandoverDate: unit.activeOrderLine.plannedHandoverDate,
         status: unit.activeOrderLine.status,
         salesName: unit.activeOrderLine.order.sales?.name ?? null,
         createdByName: unit.activeOrderLine.order.createdBy.name,

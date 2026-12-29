@@ -135,6 +135,7 @@ const baseUnit: SmsUnit = {
 
 const baseOrder = {
   id: '00000000-0000-4000-8000-000000000050',
+  kind: 'SALE' as const,
   showroomId: SHOWROOM_A,
   spkNumber: 'SPK-001',
   salesUserId: SALES_USER_ID,
@@ -313,7 +314,7 @@ describe('createOrder', () => {
     };
     const unitsMap = new Map([[baseUnit.id, bookedUnit]]);
     mockLockUnitsForBooking.mockResolvedValue(unitsMap);
-    mockFindCurrentHolder.mockResolvedValue({ spkNumber: 'SPK-OLD', salesName: 'Ali Baba' });
+    mockFindCurrentHolder.mockResolvedValue({ kind: 'SALE', spkNumber: 'SPK-OLD', salesName: 'Ali Baba' });
     mockFindAlternatives.mockResolvedValue([]);
 
     const err = await ordersService
@@ -327,7 +328,7 @@ describe('createOrder', () => {
       unitId: baseUnit.id,
       vin: baseUnit.vin,
       reason: 'ALREADY_BOOKED',
-      currentHolder: { spkNumber: 'SPK-OLD', salesName: 'Ali Baba' },
+      currentHolder: { kind: 'SALE', spkNumber: 'SPK-OLD', salesName: 'Ali Baba' },
     });
   });
 
@@ -627,6 +628,7 @@ describe('recordSale', () => {
     const { prisma } = await import('../../../lib/prisma.js');
     (prisma.smsOrder.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: baseOrder.id,
+      kind: 'SALE',
       showroomId: SHOWROOM_A,
       spkNumber: 'SPK-001',
     });
@@ -646,6 +648,7 @@ describe('recordSale', () => {
     const { prisma } = await import('../../../lib/prisma.js');
     (prisma.smsOrder.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: baseOrder.id,
+      kind: 'SALE',
       showroomId: SHOWROOM_A,
       spkNumber: 'SPK-001',
     });
@@ -666,6 +669,7 @@ describe('recordSale', () => {
     const { prisma } = await import('../../../lib/prisma.js');
     (prisma.smsOrder.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: baseOrder.id,
+      kind: 'SALE',
       showroomId: SHOWROOM_A,
       spkNumber: 'SPK-001',
     });
@@ -685,6 +689,7 @@ describe('recordSale', () => {
     const { prisma } = await import('../../../lib/prisma.js');
     (prisma.smsOrder.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: baseOrder.id,
+      kind: 'SALE',
       showroomId: SHOWROOM_A,
       spkNumber: 'SPK-001',
     });

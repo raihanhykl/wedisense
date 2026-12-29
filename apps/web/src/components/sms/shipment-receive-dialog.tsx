@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { SelectField } from "@/components/ui/select-field";
+import { DatePicker } from "@/components/ui/date-picker";
 import { newIdempotencyKey, smsPost, smsErrorMessage, isConflict } from "@/lib/sms/client";
 import { todayInputValue } from "@/lib/sms/labels";
 import { apiGet } from "@/lib/api";
@@ -74,11 +77,11 @@ export function ShipmentReceiveDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-lg rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent className="max-w-lg">
         {/* Header */}
         <div className="border-b px-6 py-4">
-          <h2 className="text-base font-semibold">Confirm receipt — {lines.length} unit{lines.length === 1 ? "" : "s"}</h2>
+          <DialogTitle>Confirm receipt — {lines.length} unit{lines.length === 1 ? "" : "s"}</DialogTitle>
           <p className="mt-0.5 text-sm text-muted-foreground">
             All selected units will be marked as received in good condition.
           </p>
@@ -114,20 +117,17 @@ export function ShipmentReceiveDialog({
                   <label className="text-xs text-muted-foreground">
                     <span className="font-mono">{l.vin}</span>
                   </label>
-                  <select
+                  <SelectField
                     value={variantOverrides[l.id] ?? ""}
-                    onChange={(e) =>
-                      setVariantOverrides((prev) => ({ ...prev, [l.id]: e.target.value }))
-                    }
-                    className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                  >
-                    <option value="">— select variant —</option>
-                    {variants.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.model.name} · {v.name} · {v.color}
-                      </option>
-                    ))}
-                  </select>
+                    onValueChange={(value) => setVariantOverrides((prev) => ({ ...prev, [l.id]: value }))}
+                    options={variants.map((v) => ({
+                      value: v.id,
+                      label: `${v.model.name} · ${v.name} · ${v.color}`,
+                    }))}
+                    placeholder="— select variant —"
+                    aria-label={`Variant for ${l.vin}`}
+                    className="mt-1"
+                  />
                 </div>
               ))}
             </div>
@@ -137,12 +137,12 @@ export function ShipmentReceiveDialog({
           <div>
             <label className="text-sm font-medium">
               Date received
-              <input
-                type="date"
+              <DatePicker
                 value={eventDate}
+                onValueChange={setEventDate}
                 max={todayInputValue()}
-                onChange={(e) => setEventDate(e.target.value)}
-                className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                aria-label="Event date"
+                className="mt-1"
               />
             </label>
           </div>
@@ -170,7 +170,7 @@ export function ShipmentReceiveDialog({
             {submitting ? "Receiving…" : `Receive ${lines.length} unit${lines.length === 1 ? "" : "s"}`}
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

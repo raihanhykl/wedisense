@@ -1,4 +1,4 @@
-import type { SmsOrderLineStatus } from '@prisma/client';
+import type { SmsOrderKind, SmsOrderLineStatus } from '@prisma/client';
 
 // ── Shared ref shapes ────────────────────────────────────────────────────────
 
@@ -97,6 +97,7 @@ export interface BookingConflictDetail {
   vin: string;
   reason: 'ALREADY_BOOKED' | 'NOT_AVAILABLE' | 'NOT_AT_SHOWROOM' | 'NOT_FOUND';
   status: string | null;
-  currentHolder?: { spkNumber: string; salesName: string | null };
+  /** spkNumber is null when the holder is an RTO booking. */
+  currentHolder?: { kind: SmsOrderKind; spkNumber: string | null; salesName: string | null };
   alternatives: Array<{ id: string; vin: string; color: string; variantName: string; modelName: string }>;
 }

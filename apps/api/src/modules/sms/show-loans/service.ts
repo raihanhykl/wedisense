@@ -115,6 +115,11 @@ export async function listShowLoans(
     {
       showroomId: query.showroomId,
       status: query.status,
+      search: query.search,
+      dateFrom: query.dateFrom,
+      dateTo: query.dateTo,
+      sortBy: query.sortBy,
+      sortOrder: query.sortOrder,
       scopeShowroomIds,
     },
     skip,

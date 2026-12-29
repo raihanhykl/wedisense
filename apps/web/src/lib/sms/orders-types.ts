@@ -23,6 +23,9 @@ export interface OrderVariantRef {
   model: { id: string; code: string; name: string };
 }
 
+/** SALE = outright sale under an SPK; RTO = held for a rent-to-own customer, no SPK. */
+export type OrderKind = "SALE" | "RTO";
+
 // ── Summary ────────────────────────────────────────────────────────────
 
 export interface OrderSummary {
@@ -157,17 +160,22 @@ export interface BookingConflictDetail {
   vin: string;
   reason: BookingConflictReason;
   status: string | null;
-  currentHolder?: { spkNumber: string; salesName: string | null };
+  /** `spkNumber` is null when an RTO booking holds the unit. */
+  currentHolder?: { kind: OrderKind; spkNumber: string | null; salesName: string | null };
   alternatives: Array<{ id: string; vin: string; color: string; variantName: string; modelName: string }>;
 }
 
-/** One line explaining why a VIN could not be booked, e.g. "Already booked by Dina for SPK-021". */
+/**
+ * One line explaining why a VIN could not be booked, e.g. "Already booked by
+ * Dina for SPK-021" or "Already booked by Dina for an RTO customer".
+ */
 export function describeBookingConflict(conflict: BookingConflictDetail): string {
   switch (conflict.reason) {
     case "ALREADY_BOOKED": {
       const holder = conflict.currentHolder;
       if (!holder) return "Already booked";
-      return `Already booked${holder.salesName ? ` by ${holder.salesName}` : ""} for ${holder.spkNumber}`;
+      const heldFor = holder.kind === "RTO" || !holder.spkNumber ? "an RTO customer" : holder.spkNumber;
+      return `Already booked${holder.salesName ? ` by ${holder.salesName}` : ""} for ${heldFor}`;
     }
     case "NOT_AVAILABLE":
       return conflict.status ? `Not available (${conflict.status.replace(/_/g, " ").toLowerCase()})` : "Not available";

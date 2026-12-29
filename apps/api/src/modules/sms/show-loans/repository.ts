@@ -1,5 +1,6 @@
 import { type Prisma } from '@prisma/client';
 import { prisma } from '../../../lib/prisma.js';
+import { timestampRange, type SortOrder } from '../lib/list-query.js';
 import { businessToday } from '../lib/ledger.js';
 
 /**
@@ -45,6 +46,11 @@ export type ShowLoanFull = Prisma.SmsShowLoanGetPayload<{ select: typeof showLoa
 export interface ListFilters {
   showroomId?: string;
   status?: 'out' | 'overdue' | 'returned' | 'all';
+  search?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  sortBy: 'dispatchedAt' | 'expectedReturnDate' | 'eventName';
+  sortOrder: SortOrder;
   /**
    * Caller's visible showroom scope from `locationScope(access, STOCK_VIEW)`.
    * Undefined means "no scope restriction" (global or already filtered by showroomId).
@@ -89,13 +95,22 @@ export async function findMany(
     // 'all' and undefined: no extra filter
   }
 
+  where.dispatchedAt = timestampRange(filters.dateFrom, filters.dateTo);
+  if (filters.search) {
+    where.OR = [
+      { unit: { vin: { contains: filters.search, mode: 'insensitive' } } },
+      { eventName: { contains: filters.search, mode: 'insensitive' } },
+      { eventLocation: { contains: filters.search, mode: 'insensitive' } },
+    ];
+  }
+
   const [data, total] = await Promise.all([
     prisma.smsShowLoan.findMany({
       where,
       skip,
       take,
       select: showLoanSelect,
-      orderBy: { dispatchedAt: 'desc' },
+      orderBy: [{ [filters.sortBy]: filters.sortOrder }, { id: 'asc' }],
     }),
     prisma.smsShowLoan.count({ where }),
   ]);

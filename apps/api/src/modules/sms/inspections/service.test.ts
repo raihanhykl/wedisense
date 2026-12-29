@@ -397,7 +397,7 @@ describe('listInspections', () => {
     const access = makeManagerAccess(SHOWROOM_A);
     mockFindMany.mockResolvedValue({ data: [], total: 0 });
 
-    await listInspections(access, { showroomId: SHOWROOM_A, page: 1, limit: 20 });
+    await listInspections(access, { showroomId: SHOWROOM_A, page: 1, limit: 20, sortBy: 'createdAt', sortOrder: 'desc' });
 
     expect(mockFindMany).toHaveBeenCalledWith(
       expect.objectContaining({ showroomId: SHOWROOM_A }),
@@ -411,7 +411,7 @@ describe('listInspections', () => {
     const access = makeManagerAccess(SHOWROOM_B);
 
     await expect(
-      listInspections(access, { showroomId: SHOWROOM_A }),
+      listInspections(access, { showroomId: SHOWROOM_A, sortBy: 'createdAt', sortOrder: 'desc' }),
     ).rejects.toMatchObject({
       code: 'SMS_FORBIDDEN_AT_LOCATION',
       statusCode: 403,
@@ -427,6 +427,8 @@ describe('listInspections', () => {
     await listInspections(access, {
       showroomId: SHOWROOM_A,
       result: SmsInspectionResult.PASSED,
+      sortBy: 'createdAt',
+      sortOrder: 'desc',
     });
 
     expect(mockFindMany).toHaveBeenCalledWith(

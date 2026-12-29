@@ -10,6 +10,9 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Input, Textarea } from "@/components/ui/input";
 import { newIdempotencyKey, smsPut, smsErrorMessage } from "@/lib/sms/client";
 import { todayInputValue } from "@/lib/sms/labels";
 import type { OwnershipTransferResult } from "@/lib/sms/rto-types";
@@ -70,10 +73,10 @@ export function OwnershipTransferDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-      <div className="w-full max-w-md rounded-lg bg-card shadow-xl">
+    <Dialog open onOpenChange={(open) => !open && !submitting && onClose()}>
+      <DialogContent>
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">Transfer ownership to customer</h2>
+          <DialogTitle>Transfer ownership to customer</DialogTitle>
           <p className="mt-0.5 text-sm text-muted-foreground">
             Contract <span className="font-mono font-medium">{contractNumber}</span> · VIN{" "}
             <span className="font-mono font-medium">{unitVin}</span>
@@ -92,38 +95,34 @@ export function OwnershipTransferDialog({
             {/* Transferred on */}
             <div>
               <label className="mb-1 block text-sm font-medium">Transfer date</label>
-              <input
-                type="date"
-                max={todayInputValue()}
+              <DatePicker
                 value={transferredOn}
-                onChange={(e) => setTransferredOn(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                onValueChange={setTransferredOn}
+                max={todayInputValue()}
+                aria-label="Transfer date"
               />
             </div>
 
             {/* Legal reference */}
             <div>
               <label className="mb-1 block text-sm font-medium">Legal reference (optional)</label>
-              <input
-                type="text"
+              <Input
                 maxLength={255}
                 value={legalReference}
                 onChange={(e) => setLegalReference(e.target.value)}
                 placeholder="e.g. Deed No. 456/2026"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
 
             {/* Notes */}
             <div>
               <label className="mb-1 block text-sm font-medium">Notes (optional)</label>
-              <textarea
+              <Textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={2}
                 maxLength={2000}
                 placeholder="Optional notes…"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
 
@@ -149,7 +148,7 @@ export function OwnershipTransferDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

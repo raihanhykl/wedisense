@@ -1,7 +1,7 @@
 /**
  * RTO (Rent-To-Own) contract service.
  *
- * Covers: handover from AVAILABLE or BOOKED, same-branch return, contract
+ * Covers: handover from AVAILABLE or an RTO booking, same-branch return, contract
  * closure, and ownership transfer. Cross-branch returns are handled by the
  * return-requests module (other agent).
  */
@@ -203,7 +203,6 @@ export async function createRtoContract(
         ]);
       }
 
-      const now = new Date();
       const handoverAt = resolveTimestamp(input.handoverAt);
 
       // startDate must not be in the future.
@@ -224,6 +223,7 @@ export async function createRtoContract(
             id: true,
             order: {
               select: {
+                kind: true,
                 salesUserId: true,
                 customerName: true,
                 customerPhone: true,
@@ -232,6 +232,16 @@ export async function createRtoContract(
             },
           },
         });
+        // An SPK booking is a sale. A customer who switches to RTO gets the
+        // SPK booking cancelled first, so sale and RTO records never mix.
+        if (orderLine && orderLine.order.kind !== 'RTO') {
+          throw new AppError(
+            409,
+            'SMS_UNIT_BOOKED_FOR_SALE',
+            'This unit is booked under an SPK. Cancel that booking and create an RTO booking first.',
+            [{ unitId: unit.id }],
+          );
+        }
         if (orderLine) {
           resolvedOrderLineId = orderLine.id;
           if (!customerName) customerName = orderLine.order.customerName;
@@ -269,7 +279,7 @@ export async function createRtoContract(
       if (resolvedOrderLineId !== null) {
         await tx.smsOrderLine.update({
           where: { id: resolvedOrderLineId },
-          data: { status: 'RTO_HANDED_OVER', rtoHandoverAt: now },
+          data: { status: 'RTO_HANDED_OVER', rtoHandoverAt: handoverAt },
         });
       }
 
