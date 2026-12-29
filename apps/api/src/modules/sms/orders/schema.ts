@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { dateRangeFields, sortOrderSchema } from '../lib/list-query.js';
 
 // ── Create order (SPK header + initial units) ────────────────────────────────
 
@@ -90,6 +91,11 @@ export const listOrdersQuerySchema = z.object({
   showroomId: z.string().uuid().optional(),
   status: z.enum(['open', 'all']).default('open'),
   search: z.string().max(255).optional(),
+  salesUserId: z.string().uuid().optional(),
+  /** Applies to the day the order was recorded. */
+  ...dateRangeFields,
+  sortBy: z.enum(['createdAt', 'spkNumber', 'customerName']).default('createdAt'),
+  sortOrder: sortOrderSchema.default('desc'),
   page: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().optional(),
 });

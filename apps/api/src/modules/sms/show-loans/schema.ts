@@ -1,9 +1,16 @@
 import { z } from 'zod';
+import { dateRangeFields, sortOrderSchema } from '../lib/list-query.js';
 import { SmsVehicleCondition } from '@prisma/client';
 
 export const listShowLoansQuerySchema = z.object({
   showroomId: z.string().uuid('showroomId must be a valid UUID').optional(),
   status: z.enum(['out', 'overdue', 'returned', 'all']).optional(),
+  /** VIN, event name or event location. */
+  search: z.string().max(255).optional(),
+  /** Applies to the day the unit left for the event. */
+  ...dateRangeFields,
+  sortBy: z.enum(['dispatchedAt', 'expectedReturnDate', 'eventName']).default('dispatchedAt'),
+  sortOrder: sortOrderSchema.default('desc'),
   page: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().optional(),
 });

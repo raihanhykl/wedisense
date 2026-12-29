@@ -37,6 +37,7 @@ export async function listUnits(query: ListUnitsQuery, access: SmsAccess) {
     modelId: query.modelId,
     variantId: query.variantId,
     search: query.search,
+    wasRto: query.wasRto,
     sortBy: query.sortBy,
     sortOrder: query.sortOrder,
     skip,

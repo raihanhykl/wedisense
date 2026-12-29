@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { dateRangeFields, sortOrderSchema } from '../lib/list-query.js';
 
 export const lookupQuerySchema = z.object({
   q: z.string().min(1, 'Search query is required').max(100),
@@ -48,6 +49,12 @@ export const listReturnRequestsQuerySchema = z.object({
   showroomId: z.string().uuid().optional(),
   direction: z.enum(['incoming', 'outgoing', 'all']).default('all'),
   status: z.enum(['pending', 'approved', 'rejected_custody', 'closed', 'all']).default('all'),
+  /** Request number or VIN. */
+  search: z.string().max(255).optional(),
+  /** Applies to the day the return was requested. */
+  ...dateRangeFields,
+  sortBy: z.enum(['requestedAt', 'requestNumber']).default('requestedAt'),
+  sortOrder: sortOrderSchema.default('desc'),
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(20),
 });

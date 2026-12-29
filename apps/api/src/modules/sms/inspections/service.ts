@@ -55,7 +55,7 @@ export async function listInspections(
 
   const { skip, take, page, limit } = parsePagination({ page: query.page, limit: query.limit });
   const { data, total } = await inspectionRepo.findMany(
-    { showroomId: query.showroomId, result: query.result, unitId: query.unitId },
+    query,
     skip,
     take,
   );

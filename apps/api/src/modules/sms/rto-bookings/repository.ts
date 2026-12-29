@@ -1,12 +1,14 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../../lib/prisma.js';
+import { businessToday } from '../lib/ledger.js';
+import { dateColumnRange } from '../lib/list-query.js';
 import type { PrismaTransactionClient } from '../lib/types.js';
 import type { ListRtoBookingsQuery } from './schema.js';
 import type { RtoBookingRow } from './types.js';
 
 /**
- * Bookings still waiting for pickup, earliest planned date first. Bookings
- * without a date come first: they need one.
+ * Bookings still waiting for pickup, earliest planned date first by default.
+ * Bookings without a date come first in either direction: they need one.
  */
 export async function findWaiting(
   query: ListRtoBookingsQuery,
@@ -18,7 +20,16 @@ export async function findWaiting(
   if (query.showroomId) order.showroomId = query.showroomId;
   else if (scope !== 'ALL') order.showroomId = { in: scope };
 
-  const where: Prisma.SmsOrderLineWhereInput = { status: 'BOOKED', order };
+  if (query.salesUserId) order.salesUserId = query.salesUserId;
+
+  const where: Prisma.SmsOrderLineWhereInput = {
+    status: 'BOOKED',
+    order,
+    AND: [
+      { plannedHandoverDate: dateColumnRange(query.dateFrom, query.dateTo) },
+      query.overdue ? { plannedHandoverDate: { lt: businessToday() } } : {},
+    ],
+  };
   if (query.search) {
     where.OR = [
       { order: { customerName: { contains: query.search, mode: 'insensitive' } } },
@@ -30,7 +41,9 @@ export async function findWaiting(
     prisma.smsOrderLine.findMany({
       where,
       orderBy: [
-        { plannedHandoverDate: { sort: 'asc', nulls: 'first' } },
+        query.sortBy === 'customerName'
+          ? { order: { customerName: query.sortOrder } }
+          : { plannedHandoverDate: { sort: query.sortOrder, nulls: 'first' } },
         { bookedAt: 'asc' },
         { id: 'asc' },
       ],

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { dateRangeFields, sortOrderSchema } from '../lib/list-query.js';
 
 // ── Helper ───────────────────────────────────────────────────────────────────
 
@@ -75,6 +76,13 @@ export const listRtoContractsQuerySchema = z.object({
   showroomId: z.string().uuid().optional(),
   status: z.enum(['active', 'returned_open', 'closed', 'all']).default('all'),
   search: z.string().max(255).optional(),
+  salesUserId: z.string().uuid().optional(),
+  /** Applies to the contract start date. */
+  ...dateRangeFields,
+  sortBy: z
+    .enum(['createdAt', 'startDate', 'customerName', 'contractNumber'])
+    .default('createdAt'),
+  sortOrder: sortOrderSchema.default('desc'),
   page: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().optional(),
 });

@@ -177,7 +177,7 @@ describe('listShowLoans', () => {
   it('passes specific showroomId to repository when provided', async () => {
     mockFindMany.mockResolvedValue({ data: [], total: 0 });
 
-    await showLoanService.listShowLoans(globalAdmin, { showroomId: SHOWROOM_ID });
+    await showLoanService.listShowLoans(globalAdmin, { showroomId: SHOWROOM_ID, sortBy: 'dispatchedAt', sortOrder: 'desc' });
 
     const [filters] = mockFindMany.mock.calls[0] as Parameters<typeof showLoanRepo.findMany>;
     expect(filters.showroomId).toBe(SHOWROOM_ID);
@@ -193,7 +193,7 @@ describe('listShowLoans', () => {
     mockLocationScope.mockReturnValue('ALL');
     mockFindMany.mockResolvedValue({ data: [], total: 0 });
 
-    await showLoanService.listShowLoans(globalAdmin, {});
+    await showLoanService.listShowLoans(globalAdmin, { sortBy: 'dispatchedAt', sortOrder: 'desc' });
 
     const [filters] = mockFindMany.mock.calls[0] as Parameters<typeof showLoanRepo.findMany>;
     expect(filters.showroomId).toBeUndefined();
@@ -204,7 +204,7 @@ describe('listShowLoans', () => {
     const overdueLoan = makeLoanFull({ expectedReturnDate: YESTERDAY });
     mockFindMany.mockResolvedValue({ data: [overdueLoan], total: 1 });
 
-    const { data } = await showLoanService.listShowLoans(globalAdmin, { showroomId: SHOWROOM_ID });
+    const { data } = await showLoanService.listShowLoans(globalAdmin, { showroomId: SHOWROOM_ID, sortBy: 'dispatchedAt', sortOrder: 'desc' });
 
     expect(data).toHaveLength(1);
     expect(data[0]!.overdue).toBe(true);

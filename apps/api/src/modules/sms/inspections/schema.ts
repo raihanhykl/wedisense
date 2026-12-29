@@ -1,10 +1,18 @@
 import { z } from 'zod';
+import { dateRangeFields, sortOrderSchema } from '../lib/list-query.js';
 import { SmsInspectionReason, SmsInspectionResult, SmsVehicleCondition } from '@prisma/client';
 
 export const listInspectionsQuerySchema = z.object({
   showroomId: z.string().uuid('showroomId must be a valid UUID'),
   result: z.nativeEnum(SmsInspectionResult).optional(),
   unitId: z.string().uuid('unitId must be a valid UUID').optional(),
+  reason: z.nativeEnum(SmsInspectionReason).optional(),
+  /** VIN. */
+  search: z.string().max(255).optional(),
+  /** Applies to the day the inspection was opened. */
+  ...dateRangeFields,
+  sortBy: z.enum(['createdAt', 'vin']).default('createdAt'),
+  sortOrder: sortOrderSchema.default('desc'),
   page: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().optional(),
 });

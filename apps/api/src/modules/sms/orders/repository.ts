@@ -1,5 +1,6 @@
 import { Prisma, type SmsOrderKind } from '@prisma/client';
 import { prisma } from '../../../lib/prisma.js';
+import { timestampRange } from '../lib/list-query.js';
 import type { OrderDetail, OrderListRow, OrderSummary } from './types.js';
 import type { ListOrdersQuery } from './schema.js';
 import type { PrismaTransactionClient } from '../lib/types.js';
@@ -59,6 +60,10 @@ export async function findMany(
   if (query.showroomId) {
     whereBase.showroomId = query.showroomId;
   }
+  if (query.salesUserId) {
+    whereBase.salesUserId = query.salesUserId;
+  }
+  whereBase.createdAt = timestampRange(query.dateFrom, query.dateTo);
   if (query.status === 'open') {
     whereBase.lines = {
       some: { status: { in: ['BOOKED', 'SOLD'] } },
@@ -85,7 +90,7 @@ export async function findMany(
         createdAt: true,
         lines: { select: orderLineSummarySelect },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ [query.sortBy]: query.sortOrder }, { id: 'asc' }],
       skip,
       take,
     }),

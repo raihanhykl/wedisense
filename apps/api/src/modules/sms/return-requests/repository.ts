@@ -1,5 +1,6 @@
 import { type Prisma, type SmsReturnRequest, type SmsDecision } from '@prisma/client';
 import { prisma } from '../../../lib/prisma.js';
+import { timestampRange } from '../lib/list-query.js';
 import type {
   ReturnRequestRow,
   ReturnRequestDisplayStatus,
@@ -136,12 +137,25 @@ export async function findMany(
   skip: number,
   take: number,
 ): Promise<{ data: RawReturnRequest[]; total: number }> {
-  const where = buildWhereClause(filters);
+  const where: Prisma.SmsReturnRequestWhereInput = {
+    AND: [
+      buildWhereClause(filters),
+      { requestedAt: timestampRange(filters.dateFrom, filters.dateTo) },
+      filters.search
+        ? {
+            OR: [
+              { requestNumber: { contains: filters.search, mode: 'insensitive' } },
+              { unit: { vin: { contains: filters.search, mode: 'insensitive' } } },
+            ],
+          }
+        : {},
+    ],
+  };
   const [data, total] = await Promise.all([
     prisma.smsReturnRequest.findMany({
       where,
       select: returnRequestSelect,
-      orderBy: { requestedAt: 'desc' },
+      orderBy: [{ [filters.sortBy]: filters.sortOrder }, { id: 'asc' }],
       skip,
       take,
     }),
@@ -154,9 +168,12 @@ function buildWhereClause(filters: ListReturnRequestsFilters): Prisma.SmsReturnR
   const where: Prisma.SmsReturnRequestWhereInput = {};
 
   // Direction + showroom scope
+  // Nested under AND: it can use OR, and so does the 'closed' status below.
+  // Merged on one level, 'closed' would replace the location filter and list
+  // other showrooms' requests.
   const locationFilter = buildLocationFilter(filters);
   if (locationFilter !== null) {
-    Object.assign(where, locationFilter);
+    where.AND = [locationFilter];
   }
 
   // Status filter

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { dateRangeFields, sortOrderSchema } from '../lib/list-query.js';
 
 const businessDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be YYYY-MM-DD');
 
@@ -41,6 +42,16 @@ export const cancelRtoBookingSchema = z.object({
 export const listRtoBookingsQuerySchema = z.object({
   showroomId: z.string().uuid().optional(),
   search: z.string().max(255).optional(),
+  salesUserId: z.string().uuid().optional(),
+  /** 'true' = only bookings whose planned pickup day has passed. */
+  overdue: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  /** Applies to the planned pickup day. */
+  ...dateRangeFields,
+  sortBy: z.enum(['plannedHandoverDate', 'customerName']).default('plannedHandoverDate'),
+  sortOrder: sortOrderSchema.default('asc'),
   page: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().optional(),
 });

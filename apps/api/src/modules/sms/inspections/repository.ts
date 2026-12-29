@@ -1,5 +1,7 @@
-import { type Prisma, type SmsInspectionResult } from '@prisma/client';
+import { type Prisma } from '@prisma/client';
 import { prisma } from '../../../lib/prisma.js';
+import { timestampRange } from '../lib/list-query.js';
+import type { ListInspectionsQuery } from './schema.js';
 
 /**
  * Columns returned by list and detail queries.
@@ -39,11 +41,7 @@ const inspectionSelect = {
 
 export type InspectionFull = Prisma.SmsInspectionGetPayload<{ select: typeof inspectionSelect }>;
 
-export interface ListFilters {
-  showroomId: string;
-  result?: SmsInspectionResult;
-  unitId?: string;
-}
+export type ListFilters = Omit<ListInspectionsQuery, 'page' | 'limit'>;
 
 export async function findMany(
   filters: ListFilters,
@@ -51,9 +49,14 @@ export async function findMany(
   take: number,
 ): Promise<{ data: InspectionFull[]; total: number }> {
   const where: Prisma.SmsInspectionWhereInput = {
-    unit: { physicalLocationId: filters.showroomId },
+    unit: {
+      physicalLocationId: filters.showroomId,
+      ...(filters.search ? { vin: { contains: filters.search, mode: 'insensitive' } } : {}),
+    },
+    createdAt: timestampRange(filters.dateFrom, filters.dateTo),
   };
   if (filters.result !== undefined) where.result = filters.result;
+  if (filters.reason !== undefined) where.reason = filters.reason;
   if (filters.unitId !== undefined) where.unitId = filters.unitId;
 
   const [data, total] = await Promise.all([
@@ -62,7 +65,12 @@ export async function findMany(
       skip,
       take,
       select: inspectionSelect,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [
+        filters.sortBy === 'vin'
+          ? { unit: { vin: filters.sortOrder } }
+          : { createdAt: filters.sortOrder },
+        { id: 'asc' },
+      ],
     }),
     prisma.smsInspection.count({ where }),
   ]);

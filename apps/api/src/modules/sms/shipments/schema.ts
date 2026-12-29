@@ -2,6 +2,7 @@
  * Zod schemas for the /api/sms/shipments endpoints.
  */
 import { z } from 'zod';
+import { dateRangeFields, sortOrderSchema } from '../lib/list-query.js';
 import { vinSchema } from '../lib/identifiers.js';
 
 // ── Shared primitives ─────────────────────────────────────────────────────────
@@ -77,6 +78,10 @@ export const listShipmentsQuerySchema = z.object({
   destinationLocationId: z.string().uuid().optional(),
   state: z.enum(['open', 'complete', 'all']).optional().default('all'),
   search: z.string().max(200).optional(),
+  /** Applies to the dispatch date. */
+  ...dateRangeFields,
+  sortBy: z.enum(['createdAt', 'dispatchDate', 'batchNumber']).default('createdAt'),
+  sortOrder: sortOrderSchema.default('desc'),
   page: z.coerce.number().int().positive().optional().default(1),
   limit: z.coerce.number().int().positive().max(100).optional().default(20),
 });

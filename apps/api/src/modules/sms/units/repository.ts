@@ -38,8 +38,13 @@ type SortColumn = 'vin' | 'status' | 'receivedAt' | 'updatedAt';
 function buildOrderBy(
   sortBy: SortColumn,
   sortOrder: 'asc' | 'desc',
-): Prisma.SmsUnitOrderByWithRelationInput {
-  return { [sortBy]: sortOrder };
+): Prisma.SmsUnitOrderByWithRelationInput[] {
+  // The id keeps pages stable when many units share the same value.
+  const primary =
+    sortBy === 'receivedAt'
+      ? { receivedAt: { sort: sortOrder, nulls: 'last' as const } }
+      : { [sortBy]: sortOrder };
+  return [primary, { id: 'asc' }];
 }
 
 export async function findMany(opts: {
@@ -48,6 +53,7 @@ export async function findMany(opts: {
   modelId?: string;
   variantId?: string;
   search?: string;
+  wasRto?: boolean;
   sortBy: SortColumn;
   sortOrder: 'asc' | 'desc';
   skip: number;
@@ -61,6 +67,7 @@ export async function findMany(opts: {
   } else if (opts.modelId) {
     extraFilters.variant = { modelId: opts.modelId };
   }
+  if (opts.wasRto !== undefined) extraFilters.wasRto = opts.wasRto;
   if (opts.search) {
     extraFilters.OR = [
       { vin: { contains: opts.search, mode: 'insensitive' } },

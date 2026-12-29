@@ -1,4 +1,5 @@
 import type { SmsDecision, SmsVehicleCondition } from '@prisma/client';
+import type { SortOrder } from '../lib/list-query.js';
 
 export interface ReturnRequestVariant {
   modelName: string;
@@ -106,6 +107,11 @@ export interface ListReturnRequestsFilters {
   showroomId?: string;
   direction: ReturnRequestListDirection;
   status: ReturnRequestListStatus;
+  search?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  sortBy: 'requestedAt' | 'requestNumber';
+  sortOrder: SortOrder;
   /** Caller's stock-view scope. Undefined = global admin. */
   scopeShowroomIds?: 'ALL' | string[];
 }
