@@ -7,6 +7,11 @@
   tambah/ubah karyawan dan di "Add employees (bulk)".
 - "Paste from spreadsheet": urutan `Name, Employee ID`, lalu posisi, email, dan nomor
   telepon dalam urutan bebas.
+- Tab **Resigned**: semua karyawan yang sudah keluar, baik yang dihapus maupun yang
+  statusnya diubah ke Resigned, dengan tanda bila masih memegang aset. Mereka tidak lagi
+  muncul di tab lain.
+- Tombol **History** di setiap karyawan: aset yang dipegang sekarang dan semua perpindahan
+  aset dari atau ke orang itu.
 - Script `apps/api/scripts/import-employees.ts` untuk memasukkan daftar Excel dari HR.
 
 ## Cara impor daftar Excel
@@ -43,4 +48,5 @@ Di VPS: `cd apps/api && pnpm exec tsx --env-file=.env scripts/import-employees.t
 1. Users & Employees → cari posisi, misalnya "Sales Admin".
 2. Edit satu karyawan → ubah Job position → Save → posisi baru tampil di bawah nama.
 3. Add employees (bulk) → tempel baris berisi posisi → Create.
-4. Buka aset milik karyawan yang ID-nya diganti → pemegangnya tetap, namanya sudah baru.
+4. Tab Resigned → History pada satu orang → aset dan riwayat perpindahannya tampil.
+5. Buka aset milik karyawan yang ID-nya diganti → pemegangnya tetap, namanya sudah baru.

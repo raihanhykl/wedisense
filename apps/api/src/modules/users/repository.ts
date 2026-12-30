@@ -35,6 +35,16 @@ function withHasAccount<T extends { passwordHash: string | null }>(
   return { ...rest, hasAccount: passwordHash !== null };
 }
 
+function searchConditions(search: string): Prisma.UserWhereInput[] {
+  const contains = { contains: search, mode: 'insensitive' as const };
+  return [
+    { name: contains },
+    { email: contains },
+    { employeeId: contains },
+    { jobPosition: contains },
+  ];
+}
+
 function buildWhereClause(filters: UserListFilters): Prisma.UserWhereInput {
   const where: Prisma.UserWhereInput = { deletedAt: null };
 
@@ -53,12 +63,7 @@ function buildWhereClause(filters: UserListFilters): Prisma.UserWhereInput {
   }
 
   if (filters.search) {
-    where.OR = [
-      { name: { contains: filters.search, mode: 'insensitive' } },
-      { email: { contains: filters.search, mode: 'insensitive' } },
-      { employeeId: { contains: filters.search, mode: 'insensitive' } },
-      { jobPosition: { contains: filters.search, mode: 'insensitive' } },
-    ];
+    where.OR = searchConditions(filters.search);
   }
 
   return where;
@@ -91,6 +96,44 @@ export async function findMany(
   ]);
 
   return { data: data.map(withHasAccount), total };
+}
+
+/**
+ * Everyone who left: removed employees (soft-deleted) and those whose status
+ * was set to RESIGNED. `assetsHeld` counts assets still registered to them.
+ */
+export async function findResigned(search: string | undefined, skip: number, take: number) {
+  const where: Prisma.UserWhereInput = {
+    AND: [
+      { OR: [{ deletedAt: { not: null } }, { status: 'RESIGNED' }] },
+      ...(search ? [{ OR: searchConditions(search) }] : []),
+    ],
+  };
+  const [rows, total] = await Promise.all([
+    prisma.user.findMany({
+      where,
+      skip,
+      take,
+      select: {
+        ...userSelectFields,
+        deletedAt: true,
+        userRoles: {
+          include: {
+            role: { select: { id: true, name: true } },
+            location: { select: { id: true, name: true } },
+          },
+        },
+        _count: { select: { assignedAssets: { where: { deletedAt: null } } } },
+      },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    }),
+    prisma.user.count({ where }),
+  ]);
+  const data = rows.map(({ _count, ...row }) => ({
+    ...withHasAccount(row),
+    assetsHeld: _count.assignedAssets,
+  }));
+  return { data, total };
 }
 
 /**

@@ -98,6 +98,12 @@ export const userListQuerySchema = z.object({
     .optional(),
 });
 
+export const resignedListQuerySchema = userListQuerySchema.pick({
+  page: true,
+  limit: true,
+  search: true,
+});
+
 export const assignRolesSchema = z.object({
   // Min 1 — a user with zero roles can't act on the system. The earlier
   // unbounded array allowed admins to silently strip all roles, leaving

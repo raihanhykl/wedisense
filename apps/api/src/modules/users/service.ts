@@ -32,6 +32,11 @@ export async function getUser(id: string) {
   return user;
 }
 
+/** Employees who left, with what is still registered to them. */
+export async function listResignedUsers(search: string | undefined, skip: number, take: number) {
+  return userRepo.findResigned(search, skip, take);
+}
+
 /** Active employees for pickers — see repository.findOptions(). */
 export async function listUserOptions() {
   return userRepo.findOptions();
