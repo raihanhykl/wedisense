@@ -1,9 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { apiGet, apiGetPaginated } from "@/lib/api";
-import type { LocationTypeValue } from "@/lib/location-types";
-import type { AssetCategoryOption } from "@/types/admin";
+import { apiGet } from "@/lib/api";
+import type { AssetCategoryOption, LocationNode } from "@/types/admin";
 
 // ── Shape stubs ─────────────────────────────────────────────────────
 // Kept local to the hook because nothing else in the app needs a generic
@@ -14,11 +13,6 @@ export interface ProductOption {
   id: string;
   name: string;
   brand: string | null;
-}
-
-export interface LocationOption {
-  id: string;
-  name: string;
 }
 
 export interface UserOption {
@@ -67,44 +61,11 @@ export function useProducts(search: string) {
   });
 }
 
-/**
- * Locations — small list, rarely changes. `apiGetPaginated` returns
- * `{ data, meta }`; we project to just the array for ergonomics.
- */
-export function useLocations() {
-  return useQuery({
-    queryKey: referenceQueryKeys.locations(),
-    queryFn: async () => {
-      const result = await apiGetPaginated<LocationOption[]>("/api/locations", {
-        limit: 100,
-      });
-      return result.data;
-    },
-  });
-}
-
-/**
- * Hierarchical view of the same locations, used by the tree picker. Same
- * data set as `useLocations` so the network cost is small; the shape
- * difference (nested vs flat) is what matters to consumers.
- */
-export interface LocationTreeNode {
-  id: string;
-  name: string;
-  code: string;
-  type: LocationTypeValue;
-  isActive: boolean;
-  /** Assets pinned directly to this location (excludes descendants). */
-  directAssetCount: number;
-  /** Assets in this location plus the entire descendant subtree. */
-  subtreeAssetCount: number;
-  children: LocationTreeNode[];
-}
-
+/** Every location, archived ones included, nested as region › site › sub-area. */
 export function useLocationTree() {
   return useQuery({
-    queryKey: ["ref", "locations", "tree"] as const,
-    queryFn: () => apiGet<LocationTreeNode[]>("/api/locations/tree"),
+    queryKey: referenceQueryKeys.locations(),
+    queryFn: () => apiGet<LocationNode[]>("/api/locations/tree"),
   });
 }
 

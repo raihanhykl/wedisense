@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { RecentMovement } from "@/types/admin";
 import { relativeTime, cn } from "@/lib/utils";
+import { locationLabel } from "@/lib/location-tree";
 
 interface RecentMovementsProps {
   data: RecentMovement[];
@@ -35,9 +36,9 @@ function formatMovementType(type: string): string {
 
 function buildSubtitle(m: RecentMovement): string {
   const parts: string[] = [];
-  if (m.fromLocation?.name) parts.push(m.fromLocation.name);
-  if (m.toLocation?.name) {
-    parts.push(`→ ${m.toLocation.name}`);
+  if (m.fromLocation) parts.push(locationLabel(m.fromLocation));
+  if (m.toLocation) {
+    parts.push(`→ ${locationLabel(m.toLocation)}`);
   } else if (m.fromUser?.name) {
     parts.push(`from ${m.fromUser.name}`);
   }

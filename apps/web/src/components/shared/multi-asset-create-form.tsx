@@ -11,10 +11,10 @@ import { getApiErrorMessage } from "@/lib/error";
 import { cn } from "@/lib/utils";
 import BarcodeScanner from "@/components/barcode/barcode-scanner";
 import VendorPicker from "@/components/shared/vendor-picker";
+import AssetLocationFields from "@/components/shared/asset-location-fields";
 import ProductPicker from "@/components/shared/product-picker";
 import NewProductDialog from "@/components/shared/new-product-dialog";
 import {
-  useLocations,
   useUsers,
   formatUserOption,
   type ProductOption,
@@ -171,7 +171,6 @@ export default function MultiAssetCreateForm({
   // (ProductPicker owns that fetch), and categories live inside the
   // shared NewProductDialog.
   const queryClient = useQueryClient();
-  const { data: locations = [] } = useLocations();
   const { data: users = [] } = useUsers();
 
   const {
@@ -480,9 +479,9 @@ export default function MultiAssetCreateForm({
         className="space-y-8"
       >
         {/* ── Shared metadata ──────────────────────────────────────── */}
-        <fieldset className="rounded-lg border bg-card p-5">
+        <fieldset className="min-w-0 rounded-lg border bg-card p-5">
           <legend className="px-2 text-lg font-semibold">Basic Info</legend>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="mt-4 grid gap-4 [&>*]:min-w-0 sm:grid-cols-2">
             {/* Phase 17 v2 — Product picker matches the PO form's UX:
                 ProductPicker (autocomplete + inline "+ Save as new" row).
                 The "Scan EAN" button stays alongside for the camera-scan
@@ -539,27 +538,19 @@ export default function MultiAssetCreateForm({
               )}
             </div>
 
-            {/* Location */}
-            <div>
-              <label htmlFor="locationId" className={labelClass}>
-                Location <span className="text-destructive">*</span>
-              </label>
-              <select
-                id="locationId"
-                {...register("locationId")}
-                className={fieldClass}
-              >
-                <option value="">-- Select location --</option>
-                {locations.map((loc) => (
-                  <option key={loc.id} value={loc.id}>
-                    {loc.name}
-                  </option>
-                ))}
-              </select>
-              {errors.locationId && (
-                <p className={errorClass}>{errors.locationId.message}</p>
+            {/* Location and sub-area */}
+            <Controller
+              name="locationId"
+              control={control}
+              render={({ field }) => (
+                <AssetLocationFields
+                  value={field.value}
+                  onChange={field.onChange}
+                  error={errors.locationId?.message}
+                  required
+                />
               )}
-            </div>
+            />
 
             {/* Assigned to */}
             <div>
@@ -601,9 +592,9 @@ export default function MultiAssetCreateForm({
         </fieldset>
 
         {/* ── Financial ─────────────────────────────────────────────── */}
-        <fieldset className="rounded-lg border bg-card p-5">
+        <fieldset className="min-w-0 rounded-lg border bg-card p-5">
           <legend className="px-2 text-lg font-semibold">Financial</legend>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="mt-4 grid gap-4 [&>*]:min-w-0 sm:grid-cols-2">
             <div>
               <label htmlFor="purchaseDate" className={labelClass}>
                 Purchase Date
@@ -688,9 +679,9 @@ export default function MultiAssetCreateForm({
         </fieldset>
 
         {/* ── Warranty ──────────────────────────────────────────────── */}
-        <fieldset className="rounded-lg border bg-card p-5">
+        <fieldset className="min-w-0 rounded-lg border bg-card p-5">
           <legend className="px-2 text-lg font-semibold">Warranty</legend>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="mt-4 grid gap-4 [&>*]:min-w-0 sm:grid-cols-2">
             <div>
               <label htmlFor="warrantyStartDate" className={labelClass}>
                 Warranty Start
@@ -717,7 +708,7 @@ export default function MultiAssetCreateForm({
         </fieldset>
 
         {/* ── Notes ─────────────────────────────────────────────────── */}
-        <fieldset className="rounded-lg border bg-card p-5">
+        <fieldset className="min-w-0 rounded-lg border bg-card p-5">
           <legend className="px-2 text-lg font-semibold">Notes</legend>
           <div className="mt-4">
             <textarea
@@ -730,7 +721,7 @@ export default function MultiAssetCreateForm({
         </fieldset>
 
         {/* ── Per-row assets ────────────────────────────────────────── */}
-        <fieldset className="rounded-lg border bg-card p-5" data-tour="asset-rows">
+        <fieldset className="min-w-0 rounded-lg border bg-card p-5" data-tour="asset-rows">
           <legend className="px-2 text-lg font-semibold">
             Assets in this batch ({fields.length})
           </legend>

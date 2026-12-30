@@ -6,13 +6,15 @@ import { toast } from "sonner";
 import { apiPost } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { cn } from "@/lib/utils";
-import LocationTreePicker from "@/components/shared/location-tree-picker";
+import type { LocationRef } from "@/types/admin";
+import { locationLabel } from "@/lib/location-tree";
+import LocationTreePicker, { ASSET_LEVELS } from "@/components/shared/location-tree-picker";
 
 export interface BatchAsset {
   id: string;
   name: string;
   assetNumber: string;
-  location: { id: string; name: string; code: string } | null;
+  location: LocationRef | null;
 }
 
 interface BatchActionSheetProps {
@@ -128,7 +130,7 @@ export default function BatchActionSheet({
                       <p className="truncate font-medium">{a.name}</p>
                       <p className="truncate text-xs text-muted-foreground">
                         {a.assetNumber}
-                        {a.location && ` · ${a.location.name}`}
+                        {a.location && ` · ${locationLabel(a.location)}`}
                       </p>
                     </div>
                     <button
@@ -167,6 +169,7 @@ export default function BatchActionSheet({
               <LocationTreePicker
                 value={targetLocationId}
                 onChange={setTargetLocationId}
+                levels={ASSET_LEVELS}
                 placeholder="Select target location"
               />
               <p className="mt-3 text-xs text-muted-foreground">

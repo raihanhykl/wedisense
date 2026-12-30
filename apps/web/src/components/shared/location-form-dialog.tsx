@@ -1,17 +1,36 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
+import LocationTreePicker from "@/components/shared/location-tree-picker";
+import { Checkbox } from "@/components/ui/checkbox";
+import { SelectField } from "@/components/ui/select-field";
+import { referenceQueryKeys } from "@/hooks/use-reference-data";
+import { getApiErrorMessage } from "@/lib/error";
 import { apiPost, apiPut, apiGet } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
+  LOCATION_LEVEL_OPTIONS,
   LOCATION_TYPE_OPTIONS,
+  type LocationLevel,
   type LocationTypeValue,
 } from "@/lib/location-types";
 import type { LocationFlat } from "@/types/admin";
+
+interface CityOption {
+  code: string;
+  name: string;
+  province: { name: string };
+}
+
+interface DistrictOption {
+  code: string;
+  name: string;
+}
 
 // Mirror of the backend Zod enum (apps/api/src/modules/locations/schema.ts).
 // Keeping this in lock-step prevents the silent-400 class of bugs where the
@@ -32,8 +51,11 @@ const locationSchema = z.object({
   name: z.string().min(1, "Name is required"),
   code: z.string().min(1, "Code is required"),
   address: z.string().optional().default(""),
-  city: z.string().optional().default(""),
-  province: z.string().optional().default(""),
+  level: z.enum(["REGION", "SITE", "AREA"]),
+  // Only narrows the district list; the server takes the city from the district.
+  cityCode: z.string().default(""),
+  districtCode: z.string().default(""),
+  holdsStock: z.boolean().default(false),
   type: z.enum(LOCATION_TYPE_VALUES, {
     errorMap: () => ({ message: "Type is required" }),
   }),
@@ -69,6 +91,15 @@ const locationSchema = z.object({
     .transform((v) => (v === "" ? null : v))
     .nullable()
     .default(null),
+}).superRefine((data, ctx) => {
+  const require = (field: "cityCode" | "districtCode" | "parentId", message: string) => {
+    if (!data[field]) ctx.addIssue({ code: "custom", path: [field], message });
+  };
+  if (data.level === "SITE") {
+    require("cityCode", "City is required");
+    require("districtCode", "District is required");
+  }
+  if (data.level === "AREA") require("parentId", "Choose the site this sub-area is in");
 });
 
 type LocationFormValues = z.infer<typeof locationSchema>;
@@ -78,15 +109,43 @@ interface LocationFormDialogProps {
   onClose: () => void;
   onSuccess: () => void;
   editingLocation?: LocationFlat | null;
+  /** Start a new location as a sub-area of this site. */
+  newAreaOf?: string;
 }
+
+/** What the parent of each level can be. */
+const PARENT_LEVELS: Record<LocationLevel, readonly LocationLevel[]> = {
+  REGION: ["REGION"],
+  SITE: ["REGION"],
+  AREA: ["SITE"],
+};
+
+const EMPTY_FORM = {
+  name: "",
+  code: "",
+  address: "",
+  level: "SITE",
+  cityCode: "",
+  districtCode: "",
+  holdsStock: false,
+  parentId: null,
+  isActive: true,
+  latitude: null,
+  longitude: null,
+  photoUrl: null,
+  contactPhone: null,
+  contactEmail: null,
+} as const;
 
 export default function LocationFormDialog({
   open,
   onClose,
   onSuccess,
   editingLocation,
+  newAreaOf,
 }: LocationFormDialogProps) {
-  const [locations, setLocations] = useState<LocationFlat[]>([]);
+  const queryClient = useQueryClient();
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const {
@@ -94,27 +153,42 @@ export default function LocationFormDialog({
     handleSubmit,
     reset,
     setValue,
+    clearErrors,
     watch,
     formState: { errors },
   } = useForm<LocationFormValues>({
     resolver: zodResolver(locationSchema),
-    defaultValues: {
-      name: "",
-      code: "",
-      address: "",
-      city: "",
-      province: "",
-      parentId: null,
-      isActive: true,
-      latitude: null,
-      longitude: null,
-      photoUrl: null,
-      contactPhone: null,
-      contactEmail: null,
-    },
+    defaultValues: EMPTY_FORM,
   });
 
   const isActive = watch("isActive");
+  const level = watch("level");
+  const cityCode = watch("cityCode");
+
+  const { data: cities = [], isError: citiesFailed } = useQuery({
+    queryKey: ["ref", "cities"],
+    queryFn: () => apiGet<CityOption[]>("/api/regions/cities"),
+    enabled: open,
+    staleTime: Infinity,
+  });
+  const { data: districts = [], isFetching: districtsLoading, isError: districtsFailed } = useQuery({
+    queryKey: ["ref", "districts", cityCode],
+    queryFn: () => apiGet<DistrictOption[]>(`/api/regions/cities/${cityCode}/districts`),
+    enabled: open && cityCode !== "",
+    staleTime: Infinity,
+  });
+  const cityOptions = useMemo(
+    () => cities.map((c) => ({ value: c.code, label: `${c.name}, ${c.province.name}` })),
+    [cities],
+  );
+
+  const changeLevel = (next: string) => {
+    setValue("level", next as LocationLevel);
+    // A parent that fits one level never fits the other.
+    setValue("parentId", null);
+    if (next !== "SITE") setValue("holdsStock", false);
+    clearErrors();
+  };
   const latitude = watch("latitude");
   const longitude = watch("longitude");
 
@@ -126,55 +200,46 @@ export default function LocationFormDialog({
       : null;
 
   useEffect(() => {
-    if (open) {
-      apiGet<LocationFlat[]>("/api/locations").then(setLocations).catch(() => {});
-      if (editingLocation) {
-        reset({
-          name: editingLocation.name,
-          code: editingLocation.code,
-          address: editingLocation.address ?? "",
-          city: editingLocation.city ?? "",
-          province: editingLocation.province ?? "",
-          type: editingLocation.type,
-          parentId: editingLocation.parentId,
-          isActive: editingLocation.isActive,
-          latitude: editingLocation.latitude,
-          longitude: editingLocation.longitude,
-          photoUrl: editingLocation.photoUrl,
-          contactPhone: editingLocation.contactPhone,
-          contactEmail: editingLocation.contactEmail,
-        });
-      } else {
-        reset({
-          name: "",
-          code: "",
-          address: "",
-          city: "",
-          province: "",
-          parentId: null,
-          isActive: true,
-          latitude: null,
-          longitude: null,
-          photoUrl: null,
-          contactPhone: null,
-          contactEmail: null,
-        });
-      }
+    if (!open) return;
+    setSubmitError(null);
+    if (!editingLocation) {
+      reset(newAreaOf ? { ...EMPTY_FORM, level: "AREA", type: "OTHER", parentId: newAreaOf } : EMPTY_FORM);
+      return;
     }
-  }, [open, editingLocation, reset]);
+    reset({
+      name: editingLocation.name,
+      code: editingLocation.code,
+      address: editingLocation.address ?? "",
+      level: editingLocation.level,
+      cityCode: editingLocation.district?.cityCode ?? "",
+      districtCode: editingLocation.district?.code ?? "",
+      holdsStock: editingLocation.holdsStock,
+      type: editingLocation.type,
+      parentId: editingLocation.parentId,
+      isActive: editingLocation.isActive,
+      latitude: editingLocation.latitude,
+      longitude: editingLocation.longitude,
+      photoUrl: editingLocation.photoUrl,
+      contactPhone: editingLocation.contactPhone,
+      contactEmail: editingLocation.contactEmail,
+    });
+  }, [open, editingLocation, newAreaOf, reset]);
 
-  const onSubmit = async (data: LocationFormValues) => {
+  const onSubmit = async (values: LocationFormValues) => {
     setSubmitting(true);
+    setSubmitError(null);
+    const data = { ...values, districtCode: values.level === "SITE" ? values.districtCode : null };
     try {
       if (editingLocation) {
         await apiPut(`/api/locations/${editingLocation.id}`, data);
       } else {
         await apiPost("/api/locations", data);
       }
+      void queryClient.invalidateQueries({ queryKey: referenceQueryKeys.locations() });
       onSuccess();
       onClose();
-    } catch {
-      // Error handling can be enhanced later
+    } catch (err) {
+      setSubmitError(getApiErrorMessage(err, "The location could not be saved. Please try again."));
     } finally {
       setSubmitting(false);
     }
@@ -208,6 +273,36 @@ export default function LocationFormDialog({
               </h3>
 
               <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label="Level"
+                  hint={LOCATION_LEVEL_OPTIONS.find((o) => o.value === level)?.description}
+                >
+                  <SelectField
+                    value={level}
+                    onValueChange={changeLevel}
+                    options={LOCATION_LEVEL_OPTIONS}
+                    aria-label="Level"
+                    data-tour="location-level"
+                  />
+                </Field>
+                <Field
+                  label={level === "AREA" ? "Site" : "Region (optional)"}
+                  error={errors.parentId?.message}
+                >
+                  <LocationTreePicker
+                    value={watch("parentId")}
+                    onChange={(id) => setValue("parentId", id, { shouldValidate: !!errors.parentId })}
+                    levels={PARENT_LEVELS[level]}
+                    excludeId={editingLocation?.id}
+                    placeholder={level === "AREA" ? "Select site" : "None"}
+                    clearLabel={level === "AREA" ? undefined : "None"}
+                    invalid={!!errors.parentId}
+                    aria-label={level === "AREA" ? "Site" : "Region"}
+                  />
+                </Field>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Name" error={errors.name?.message}>
                   <input
                     {...register("name")}
@@ -239,26 +334,21 @@ export default function LocationFormDialog({
                     ))}
                   </select>
                 </Field>
-                <Field label="Parent Location">
-                  <select
-                    value={watch("parentId") ?? ""}
-                    onChange={(e) =>
-                      setValue("parentId", e.target.value || null, {
-                        shouldValidate: true,
-                      })
-                    }
-                    className={inputCls(undefined)}
-                  >
-                    <option value="">None (top-level)</option>
-                    {locations
-                      .filter((l) => l.id !== editingLocation?.id)
-                      .map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.name} ({l.code})
-                        </option>
-                      ))}
-                  </select>
-                </Field>
+                {level === "SITE" && (
+                  <label className="flex items-start gap-2 sm:mt-7">
+                    <Checkbox
+                      checked={watch("holdsStock")}
+                      onCheckedChange={(checked) => setValue("holdsStock", checked)}
+                      className="mt-0.5"
+                    />
+                    <span className="text-sm">
+                      Keeps motorcycle stock
+                      <span className="block text-xs text-muted-foreground">
+                        Shows as a showroom in Stock Management. One per district.
+                      </span>
+                    </span>
+                  </label>
+                )}
               </div>
 
               <div className="flex items-center gap-2 pt-1">
@@ -281,12 +371,13 @@ export default function LocationFormDialog({
                 </button>
                 <label className="text-sm font-medium">Active</label>
                 <span className="text-xs text-muted-foreground">
-                  · Inactive locations are hidden from pickers by default
+                  · Inactive locations cannot be chosen anywhere
                 </span>
               </div>
             </section>
 
             {/* ── Address & coordinates ─────────────────────────── */}
+            {level === "SITE" && (
             <section className="space-y-4 border-t pt-5">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Address & coordinates
@@ -297,13 +388,46 @@ export default function LocationFormDialog({
               </Field>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="City">
-                  <input {...register("city")} className={inputCls(undefined)} />
+                <Field
+                  label="City"
+                  error={
+                    errors.cityCode?.message ??
+                    (citiesFailed ? "The cities could not be loaded." : undefined)
+                  }
+                >
+                  <SelectField
+                    value={cityCode}
+                    onValueChange={(code) => {
+                      setValue("cityCode", code);
+                      setValue("districtCode", "");
+                      clearErrors(["cityCode", "districtCode"]);
+                    }}
+                    options={cityOptions}
+                    placeholder="Select city"
+                    invalid={!!errors.cityCode}
+                    aria-label="City"
+                  />
                 </Field>
-                <Field label="Province">
-                  <input
-                    {...register("province")}
-                    className={inputCls(undefined)}
+                <Field
+                  label="District (kecamatan)"
+                  error={
+                    errors.districtCode?.message ??
+                    (districtsFailed ? "The districts could not be loaded." : undefined)
+                  }
+                >
+                  <SelectField
+                    value={watch("districtCode")}
+                    onValueChange={(code) => {
+                      setValue("districtCode", code);
+                      clearErrors("districtCode");
+                    }}
+                    options={districts.map((d) => ({ value: d.code, label: d.name }))}
+                    placeholder={
+                      cityCode ? (districtsLoading ? "Loading…" : "Select district") : "Choose a city first"
+                    }
+                    disabled={!cityCode}
+                    invalid={!!errors.districtCode}
+                    aria-label="District"
                   />
                 </Field>
               </div>
@@ -348,6 +472,7 @@ export default function LocationFormDialog({
                 </a>
               )}
             </section>
+            )}
 
             {/* ── Contact ───────────────────────────────────────── */}
             <section className="space-y-4 border-t pt-5">
@@ -394,6 +519,12 @@ export default function LocationFormDialog({
               </Field>
             </section>
           </div>
+
+          {submitError && (
+            <p role="alert" className="border-t bg-destructive/10 px-6 py-3 text-sm text-destructive">
+              {submitError}
+            </p>
+          )}
 
           {/* Sticky actions */}
           <footer className="flex justify-end gap-2 border-t bg-card px-6 py-3">

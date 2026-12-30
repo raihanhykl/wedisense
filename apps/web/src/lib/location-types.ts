@@ -17,6 +17,22 @@ import { LocationType } from "@wedisense/shared/types";
 
 export type LocationTypeValue = LocationType;
 
+export type LocationLevel = "REGION" | "SITE" | "AREA";
+
+export const LOCATION_LEVEL_OPTIONS: readonly {
+  value: LocationLevel;
+  label: string;
+  description: string;
+}[] = [
+  { value: "REGION", label: "Region", description: "Groups sites. Holds no assets or stock." },
+  { value: "SITE", label: "Site", description: "One address: a showroom, office or factory." },
+  { value: "AREA", label: "Sub-area", description: "A part of a site, such as a floor or room." },
+];
+
+export function getLocationLevelLabel(level: LocationLevel): string {
+  return LOCATION_LEVEL_OPTIONS.find((o) => o.value === level)?.label ?? level;
+}
+
 export interface LocationTypeOption {
   /** Machine value — what gets sent to the API and stored in Prisma. */
   value: LocationTypeValue;

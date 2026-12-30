@@ -649,6 +649,7 @@ export default function UserFormDialog({
                               updateAssignment(a.localId, { locationId })
                             }
                             placeholder="All locations (global)"
+                            clearLabel="All locations (global)"
                           />
                         </div>
                         <button

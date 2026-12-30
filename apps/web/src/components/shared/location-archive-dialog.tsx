@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, PowerOff, X } from "lucide-react";
 import { toast } from "sonner";
 import { apiGet, apiPost } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { cn } from "@/lib/utils";
-import LocationTreePicker from "@/components/shared/location-tree-picker";
+import LocationTreePicker, { ASSET_LEVELS } from "@/components/shared/location-tree-picker";
+import { referenceQueryKeys } from "@/hooks/use-reference-data";
 import type { LocationFlat } from "@/types/admin";
 
 /**
@@ -43,6 +45,7 @@ export default function LocationArchiveDialog({
   location,
   onArchived,
 }: LocationArchiveDialogProps) {
+  const queryClient = useQueryClient();
   const [probing, setProbing] = useState(true);
   const [directCount, setDirectCount] = useState(0);
   const [targetId, setTargetId] = useState<string | null>(null);
@@ -78,9 +81,8 @@ export default function LocationArchiveDialog({
   const canSubmit = useMemo(() => {
     if (probing || submitting) return false;
     if (requiresMigration && !targetId) return false;
-    if (requiresMigration && targetId === location.id) return false;
     return true;
-  }, [probing, submitting, requiresMigration, targetId, location.id]);
+  }, [probing, submitting, requiresMigration, targetId]);
 
   const handleArchive = async () => {
     setSubmitting(true);
@@ -94,6 +96,7 @@ export default function LocationArchiveDialog({
           ? `Archived ${location.name} · ${directCount} asset${directCount === 1 ? "" : "s"} moved`
           : `Archived ${location.name}`,
       );
+      void queryClient.invalidateQueries({ queryKey: referenceQueryKeys.locations() });
       onArchived();
       onClose();
     } catch (e) {
@@ -155,15 +158,12 @@ export default function LocationArchiveDialog({
                 <LocationTreePicker
                   value={targetId}
                   onChange={setTargetId}
+                  levels={ASSET_LEVELS}
+                  excludeId={location.id}
                   placeholder="Select target location"
                 />
               </div>
 
-              {targetId === location.id && (
-                <p className="text-xs text-destructive">
-                  Cannot move assets into the same location being archived.
-                </p>
-              )}
             </div>
           ) : (
             <p className="text-xs text-muted-foreground">
