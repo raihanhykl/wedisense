@@ -86,6 +86,8 @@ erDiagram
 
 ### Spesifikasi Tabel
 
+**Lokasi stok.** Semua kolom lokasi di tabel `sms_*` menunjuk ke `Location` dengan `level = SITE` dan `holdsStock = true`; tipe lokasi tidak menentukan. Stok tidak pernah dicatat di sub-area. Lihat [struktur lokasi](../phases/struktur-lokasi-selesai.md).
+
 #### `sms_vehicle_models`
 | Kolom | Tipe | Catatan |
 |---|---|---|
