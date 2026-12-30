@@ -195,6 +195,7 @@ export const TOUR_TARGETS = [
   "system-chooser",
   "upload-validate-btn",
   "user-create-account",
+  "user-history-btn",
   "user-management",
   "user-search",
 ] as const;
