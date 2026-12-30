@@ -4,6 +4,8 @@ import axios, {
 } from "axios";
 import { useAuthStore } from "@/stores/auth.store";
 
+export const LOGIN_URL = "/api/auth/login";
+
 const api = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL,
   headers: { "Content-Type": "application/json" },
@@ -33,7 +35,16 @@ api.interceptors.response.use(
       _retry?: boolean;
     };
 
-    if (error.response?.status !== 401 || originalRequest._retry) {
+    // A 401 from the login endpoint means wrong credentials, not an expired
+    // session. Refreshing would fail and reload the login page, wiping the
+    // form and its error message.
+    const isLoginRequest = originalRequest.url === LOGIN_URL;
+
+    if (
+      error.response?.status !== 401 ||
+      originalRequest._retry ||
+      isLoginRequest
+    ) {
       return Promise.reject(error);
     }
 
