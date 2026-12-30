@@ -14,6 +14,8 @@ import {
   bulkChangeConditionSchema,
   bulkDeleteSchema,
 } from './schema.js';
+import { findDescendantIds } from '../locations/repository.js';
+import { inCity } from '../locations/structure.js';
 import * as assetService from './service.js';
 import { count as countAssets } from './repository.js';
 import { generateAssetListReport } from '../reports/generators/asset-list.generator.js';
@@ -130,13 +132,19 @@ router.get(
     const filters = assetListFilterSchema.parse(req.query);
     const accessibleLocationIds = req.user!.accessibleLocationIds;
 
+    // Same meaning as on the list: a site includes its sub-areas.
+    const wanted = filters.locationId ? await findDescendantIds(filters.locationId) : null;
+    const locationIds = wanted
+      ? accessibleLocationIds.filter((id) => wanted.includes(id))
+      : accessibleLocationIds;
+
     const where: Prisma.AssetWhereInput = {
       deletedAt: null,
-      locationId: { in: accessibleLocationIds },
+      locationId: { in: locationIds },
+      ...(filters.cityCode && { location: inCity(filters.cityCode) }),
       ...(filters.status && { status: filters.status }),
       ...(filters.condition && { condition: filters.condition }),
       ...(filters.categoryId && { product: { categoryId: filters.categoryId } }),
-      ...(filters.locationId && { locationId: filters.locationId }),
       ...(filters.assignedToUserId && { assignedToUserId: filters.assignedToUserId }),
       ...((filters.purchaseDateFrom || filters.purchaseDateTo) && {
         purchaseDate: {
@@ -165,6 +173,7 @@ router.get(
     if (filters.condition) generatorParameters['condition'] = filters.condition;
     if (filters.categoryId) generatorParameters['categoryId'] = filters.categoryId;
     if (filters.locationId) generatorParameters['locationId'] = filters.locationId;
+    if (filters.cityCode) generatorParameters['cityCode'] = filters.cityCode;
     if (filters.assignedToUserId) generatorParameters['assignedToUserId'] = filters.assignedToUserId;
     if (filters.search) generatorParameters['search'] = filters.search;
     if (filters.purchaseDateFrom) {

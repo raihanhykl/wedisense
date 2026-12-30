@@ -35,6 +35,8 @@ router.get(
 
     const filters = {
       type: query.type,
+      level: query.level,
+      cityCode: query.cityCode,
       isActive: query.isActive,
       search: query.search,
     };

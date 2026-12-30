@@ -9,6 +9,10 @@ const locationTypeEnum = z.enum([
   'OTHER',
 ]);
 
+const locationLevelEnum = z.enum(['REGION', 'SITE', 'AREA']);
+// City and province follow from the district, so they are not accepted here.
+const districtCodeSchema = z.string().regex(/^\d{2}\.\d{2}\.\d{2}$/);
+
 // Latitude: -90..90, longitude: -180..180. Decimal precision is enforced at
 // the DB column level; we just keep the value in range at the API boundary.
 const latitudeSchema = z.number().gte(-90).lte(90);
@@ -60,9 +64,10 @@ export const createLocationSchema = z.object({
   name: z.string().min(1).max(255),
   code: z.string().min(1).max(50),
   address: z.string().max(500).nullable().optional(),
-  city: z.string().max(100).nullable().optional(),
-  province: z.string().max(100).nullable().optional(),
   type: locationTypeEnum,
+  level: locationLevelEnum,
+  districtCode: districtCodeSchema.nullable().optional(),
+  holdsStock: z.boolean().optional(),
   parentId: z.string().uuid().nullable().optional(),
   isActive: z.boolean().optional(),
   ...locationMetadataFields,
@@ -72,9 +77,10 @@ export const updateLocationSchema = z.object({
   name: z.string().min(1).max(255).optional(),
   code: z.string().min(1).max(50).optional(),
   address: z.string().max(500).nullable().optional(),
-  city: z.string().max(100).nullable().optional(),
-  province: z.string().max(100).nullable().optional(),
   type: locationTypeEnum.optional(),
+  level: locationLevelEnum.optional(),
+  districtCode: districtCodeSchema.nullable().optional(),
+  holdsStock: z.boolean().optional(),
   parentId: z.string().uuid().nullable().optional(),
   isActive: z.boolean().optional(),
   ...locationMetadataFields,
@@ -84,6 +90,8 @@ export const locationListQuerySchema = z.object({
   page: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().optional(),
   type: locationTypeEnum.optional(),
+  level: locationLevelEnum.optional(),
+  cityCode: z.string().optional(),
   isActive: z
     .enum(['true', 'false'])
     .transform((v) => v === 'true')

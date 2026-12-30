@@ -8,6 +8,7 @@ import { createRateLimiter } from './lib/rate-limiter.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { authRouter } from './modules/auth/router.js';
 import { locationRouter } from './modules/locations/router.js';
+import { regionRouter } from './modules/regions/router.js';
 import { userRouter } from './modules/users/router.js';
 import { roleRouter } from './modules/roles/router.js';
 import { permissionRouter } from './modules/permissions/router.js';
@@ -125,6 +126,7 @@ app.get('/api/health', (_req, res) => {
 // ── Routes ─────────────────────────────────────────────────
 app.use('/api/auth', authRouter);
 app.use('/api/locations', authenticate, locationRouter);
+app.use('/api/regions', authenticate, regionRouter);
 app.use('/api/users', authenticate, userRouter);
 app.use('/api/roles', authenticate, roleRouter);
 app.use('/api/permissions', authenticate, permissionRouter);

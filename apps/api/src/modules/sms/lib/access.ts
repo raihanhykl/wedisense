@@ -22,10 +22,10 @@ import { Prisma } from '@prisma/client';
 import {
   SMS_PERMISSIONS,
   SMS_PERMISSION_PREFIX,
-  SMS_STOCK_LOCATION_TYPES,
   type SmsPermission,
 } from '@wedisense/shared';
 import { prisma } from '../../../lib/prisma.js';
+import { STOCK_SITE_WHERE } from '../../locations/structure.js';
 import { AppError } from '../../../middleware/error-handler.js';
 
 export interface SmsAccess {
@@ -208,21 +208,29 @@ export function permissionsAt(access: SmsAccess, locationId: string): string[] {
 export async function listAccessibleStockLocations(
   access: SmsAccess,
   permission: SmsPermission,
-): Promise<Array<{ id: string; code: string; name: string; type: string; permissions: string[] }>> {
+): Promise<
+  Array<{
+    id: string;
+    code: string;
+    name: string;
+    city: string | null;
+    district: string | null;
+    permissions: string[];
+  }>
+> {
   const scope = locationScope(access, permission);
   if (scope !== 'ALL' && scope.length === 0) return [];
   const locations = await prisma.location.findMany({
     where: {
-      deletedAt: null,
-      isActive: true,
-      type: { in: [...SMS_STOCK_LOCATION_TYPES] },
+      ...STOCK_SITE_WHERE,
       id: scopeFilter(scope),
     },
-    select: { id: true, code: true, name: true, type: true },
+    select: { id: true, code: true, name: true, city: true, district: { select: { name: true } } },
     orderBy: { name: 'asc' },
   });
   return locations.map((location) => ({
     ...location,
+    district: location.district?.name ?? null,
     permissions: permissionsAt(access, location.id),
   }));
 }

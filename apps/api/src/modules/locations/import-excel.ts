@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import type { LocationType } from '@prisma/client';
+import type { LocationLevel, LocationType } from '@prisma/client';
 
 /**
  * Template / parser for the Location bulk-import sheet.
@@ -17,11 +17,13 @@ import type { LocationType } from '@prisma/client';
 export const LOCATION_IMPORT_COLUMNS = [
   { header: 'Name*', key: 'name', width: 30 },
   { header: 'Code*', key: 'code', width: 18 },
+  { header: 'Level*', key: 'level', width: 12 },
   { header: 'Type*', key: 'type', width: 18 },
   { header: 'Parent Code', key: 'parentCode', width: 18 },
   { header: 'Address', key: 'address', width: 35 },
-  { header: 'City', key: 'city', width: 18 },
-  { header: 'Province', key: 'province', width: 18 },
+  { header: 'City', key: 'city', width: 26 },
+  { header: 'District', key: 'district', width: 22 },
+  { header: 'Keeps Stock', key: 'holdsStock', width: 14 },
   { header: 'Is Active', key: 'isActive', width: 12 },
 ] as const;
 
@@ -34,15 +36,23 @@ export const LOCATION_TYPE_VALUES = [
   'OTHER',
 ] as const satisfies readonly LocationType[];
 
+export const LOCATION_LEVEL_VALUES = [
+  'REGION',
+  'SITE',
+  'AREA',
+] as const satisfies readonly LocationLevel[];
+
 export interface LocationImportRow {
   rowIndex: number;
   name: string;
   code: string;
+  level: LocationLevel;
   type: LocationType;
   parentCode: string | null;
   address: string | null;
   city: string | null;
-  province: string | null;
+  district: string | null;
+  holdsStock: boolean;
   isActive: boolean;
 }
 
@@ -60,7 +70,9 @@ export interface ParseResult {
 
 // ── Template builder ─────────────────────────────────────────────────
 
-export async function buildLocationImportTemplate(): Promise<Buffer> {
+export async function buildLocationImportTemplate(
+  districts: Array<{ province: string; city: string; district: string }>,
+): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Wedisense AMS';
   wb.created = new Date();
@@ -87,21 +99,25 @@ export async function buildLocationImportTemplate(): Promise<Buffer> {
   ws.addRow({
     name: 'Head Office Jakarta',
     code: 'HO-JKT',
+    level: 'SITE',
     type: 'HEAD_OFFICE',
     parentCode: '',
     address: 'Jl. Jenderal Sudirman No. 1',
-    city: 'Jakarta',
-    province: 'DKI Jakarta',
+    city: 'Kota Administrasi Jakarta Selatan',
+    district: 'Setiabudi',
+    holdsStock: 'FALSE',
     isActive: 'TRUE',
   });
   ws.addRow({
     name: 'Lantai 1',
     code: 'HO-JKT-L1',
+    level: 'AREA',
     type: 'OTHER',
     parentCode: 'HO-JKT',
     address: '',
-    city: 'Jakarta',
-    province: 'DKI Jakarta',
+    city: '',
+    district: '',
+    holdsStock: 'FALSE',
     isActive: 'TRUE',
   });
 
@@ -118,6 +134,11 @@ export async function buildLocationImportTemplate(): Promise<Buffer> {
     ['Name', 'Yes', 'Display name. Max 255 characters.'],
     ['Code', 'Yes', 'Unique across all locations. Max 50 characters.'],
     [
+      'Level',
+      'Yes',
+      'REGION groups sites. SITE is one address (showroom, office, factory). AREA is a part of a site, e.g. a floor.',
+    ],
+    [
       'Type',
       'Yes',
       `One of: ${LOCATION_TYPE_VALUES.join(', ')}. Case-sensitive.`,
@@ -128,13 +149,28 @@ export async function buildLocationImportTemplate(): Promise<Buffer> {
       'Leave blank for top-level. Otherwise must match the Code of an existing location OR another row in this sheet.',
     ],
     ['Address', 'No', 'Free text. Max 500 characters.'],
-    ['City', 'No', 'Free text. Max 100 characters.'],
-    ['Province', 'No', 'Free text. Max 100 characters.'],
+    ['City', 'For a SITE', 'City or regency, as written in the "Districts" sheet. Leave blank for REGION and AREA.'],
+    ['District', 'For a SITE', 'Kecamatan, as written in the "Districts" sheet.'],
+    [
+      'Keeps Stock',
+      'No',
+      'TRUE when motorcycles are kept here (default FALSE). SITE only, one per district.',
+    ],
     ['Is Active', 'No', 'TRUE or FALSE (default TRUE).'],
   ];
   for (const [field, required, notes] of instructions) {
     help.addRow({ field, required, notes });
   }
+
+  const reference = wb.addWorksheet('Districts', { views: [{ state: 'frozen', ySplit: 1 }] });
+  reference.columns = [
+    { header: 'Province', key: 'province', width: 30 },
+    { header: 'City', key: 'city', width: 38 },
+    { header: 'District', key: 'district', width: 30 },
+  ];
+  reference.getRow(1).font = { bold: true };
+  reference.addRows(districts);
+  reference.autoFilter = 'A1:C1';
 
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
   const buf = (await wb.xlsx.writeBuffer()) as unknown as Buffer;
@@ -187,19 +223,21 @@ export async function parseLocationImportSheet(
   const colName = colFor('name');
   const colCode = colFor('code');
   const colType = colFor('type');
-  if (!colName || !colCode || !colType) {
+  const colLevel = colFor('level');
+  if (!colName || !colCode || !colType || !colLevel) {
     errors.push({
       rowIndex: 1,
       field: '',
       message:
-        'Required columns missing. The sheet must contain Name*, Code*, and Type* headers.',
+        'Required columns missing. The sheet must contain Name*, Code*, Level* and Type* headers. Download the template again if yours is older.',
     });
     return { rows, errors };
   }
   const colParent = colFor('parentCode');
   const colAddress = colFor('address');
   const colCity = colFor('city');
-  const colProvince = colFor('province');
+  const colDistrict = colFor('district');
+  const colStock = colFor('holdsStock');
   const colActive = colFor('isActive');
 
   // Data rows start at row 2. eachRow honours the workbook's row count but
@@ -215,7 +253,9 @@ export async function parseLocationImportSheet(
     const parentCode = colParent ? cellString(row.getCell(colParent)) : '';
     const address = colAddress ? cellString(row.getCell(colAddress)) : '';
     const city = colCity ? cellString(row.getCell(colCity)) : '';
-    const province = colProvince ? cellString(row.getCell(colProvince)) : '';
+    const district = colDistrict ? cellString(row.getCell(colDistrict)) : '';
+    const level = cellString(row.getCell(colLevel)).toUpperCase() as LocationLevel;
+    const stockRaw = colStock ? cellString(row.getCell(colStock)) : '';
     const activeRaw = colActive ? cellString(row.getCell(colActive)) : '';
 
     // Skip fully-blank rows silently (common when users delete contents but
@@ -242,14 +282,21 @@ export async function parseLocationImportSheet(
     }
     if (address.length > 500)
       rowErrors.push({ rowIndex: r, field: 'address', message: 'Address exceeds 500 chars' });
-    if (city.length > 100)
-      rowErrors.push({ rowIndex: r, field: 'city', message: 'City exceeds 100 chars' });
-    if (province.length > 100)
+    if (!LOCATION_LEVEL_VALUES.includes(level)) {
       rowErrors.push({
         rowIndex: r,
-        field: 'province',
-        message: 'Province exceeds 100 chars',
+        field: 'level',
+        message: `Level must be one of: ${LOCATION_LEVEL_VALUES.join(', ')}`,
+        value: level,
       });
+    }
+    if (level === 'SITE' && (!city || !district)) {
+      rowErrors.push({
+        rowIndex: r,
+        field: city ? 'district' : 'city',
+        message: 'A site needs a city and a district',
+      });
+    }
 
     if (rowErrors.length > 0) {
       errors.push(...rowErrors);
@@ -260,11 +307,13 @@ export async function parseLocationImportSheet(
       rowIndex: r,
       name,
       code,
+      level,
       type: typeRaw.toUpperCase() as LocationType,
       parentCode: parentCode || null,
       address: address || null,
       city: city || null,
-      province: province || null,
+      district: district || null,
+      holdsStock: parseBoolean(stockRaw, false),
       isActive: parseBoolean(activeRaw, true),
     });
   }

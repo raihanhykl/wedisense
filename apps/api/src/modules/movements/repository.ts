@@ -1,5 +1,6 @@
 import { prisma } from '../../lib/prisma.js';
 import type { Prisma } from '@prisma/client';
+import { locationRefSelect } from '../locations/structure.js';
 import type { PrismaTransactionClient } from './types.js';
 
 // ── Include presets ──────────────────────────────────────────────────
@@ -8,8 +9,8 @@ const listInclude = {
   asset: { select: { id: true, name: true, assetNumber: true } },
   fromUser: { select: { id: true, name: true, email: true } },
   toUser: { select: { id: true, name: true, email: true } },
-  fromLocation: { select: { id: true, name: true, code: true } },
-  toLocation: { select: { id: true, name: true, code: true } },
+  fromLocation: { select: locationRefSelect },
+  toLocation: { select: locationRefSelect },
   performedBy: { select: { id: true, name: true, email: true } },
   approvedBy: { select: { id: true, name: true, email: true } },
   // Surfaced on the list so the movements table and the asset timeline can
@@ -36,8 +37,8 @@ const detailInclude = {
   },
   fromUser: { select: { id: true, name: true, email: true, employeeId: true } },
   toUser: { select: { id: true, name: true, email: true, employeeId: true } },
-  fromLocation: { select: { id: true, name: true, code: true, type: true } },
-  toLocation: { select: { id: true, name: true, code: true, type: true } },
+  fromLocation: { select: { ...locationRefSelect, type: true } },
+  toLocation: { select: { ...locationRefSelect, type: true } },
   performedBy: { select: { id: true, name: true, email: true } },
   approvedBy: { select: { id: true, name: true, email: true } },
   handoverForm: {

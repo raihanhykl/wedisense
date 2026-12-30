@@ -8,6 +8,8 @@ import {
   getCategoryCodePath,
   loadCategoryCodePathResolver,
 } from '../../utils/category-code-path.js';
+import { findDescendantIds } from '../locations/repository.js';
+import { assertAssetLocation, assertHoldsAssets, inCity } from '../locations/structure.js';
 import * as repo from './repository.js';
 import {
   assertBatchAcceptsAssets,
@@ -76,25 +78,6 @@ function generateReferenceNumber(): string {
 
 // ── Build where clause ───────────────────────────────────────────────
 
-// Resolve a location id to itself + every descendant in the tree. Used by
-// the list filter so picking a parent location ("Pondok Indah") includes
-// assets at every floor / sub-area without the caller enumerating each id.
-// The CTE materialises in one round-trip; the parameter is bound through
-// Prisma's tagged template so SQL injection is impossible.
-async function getLocationAndDescendantIds(rootId: string): Promise<string[]> {
-  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
-    WITH RECURSIVE descendants AS (
-      SELECT id FROM locations WHERE id = ${rootId}::uuid AND deleted_at IS NULL
-      UNION ALL
-      SELECT l.id FROM locations l
-      INNER JOIN descendants d ON l.parent_id = d.id
-      WHERE l.deleted_at IS NULL
-    )
-    SELECT id FROM descendants
-  `;
-  return rows.map((r) => r.id);
-}
-
 function buildWhereClause(
   filters: AssetListFilters,
   accessibleLocationIds: string[],
@@ -128,6 +111,10 @@ function buildWhereClause(
     const expanded = expandedLocationIds ?? [filters.locationId];
     const intersected = expanded.filter((id) => allowed.has(id));
     where.locationId = { in: intersected };
+  }
+
+  if (filters.cityCode) {
+    where.location = inCity(filters.cityCode);
   }
 
   if (filters.assignedToUserId) {
@@ -229,7 +216,7 @@ export async function listAssets(
   // WHERE clause. Doing it here (instead of inside buildWhereClause) keeps
   // that helper sync and easy to test.
   const expandedLocationIds = query.locationId
-    ? await getLocationAndDescendantIds(query.locationId)
+    ? await findDescendantIds(query.locationId)
     : undefined;
 
   const where = buildWhereClause(query, accessibleLocationIds, expandedLocationIds);
@@ -288,13 +275,7 @@ export async function createAsset(input: CreateAssetInput, userId: string) {
     throw new AppError(404, 'PRODUCT_NOT_FOUND', 'Product not found');
   }
 
-  // Validate location exists
-  const location = await prisma.location.findUnique({
-    where: { id: input.locationId, deletedAt: null },
-  });
-  if (!location) {
-    throw new AppError(404, 'LOCATION_NOT_FOUND', 'Location not found');
-  }
+  await assertAssetLocation(input.locationId);
 
   const categoryCodePath = await getCategoryCodePath(prisma, product.categoryId);
 
@@ -470,6 +451,7 @@ export async function bulkCreateAssets(inputs: CreateAssetInput[], userId: strin
 
   const productMap = new Map(products.map((p) => [p.id, p]));
   const locationSet = new Set(locations.map((l) => l.id));
+  locations.forEach(assertHoldsAssets);
 
   for (const input of inputs) {
     if (!productMap.has(input.productId)) {
@@ -721,12 +703,7 @@ export async function updateAsset(id: string, input: UpdateAssetInput, userId: s
 
   // Validate location if changed
   if (locationChanging) {
-    const location = await prisma.location.findUnique({
-      where: { id: input.locationId!, deletedAt: null },
-    });
-    if (!location) {
-      throw new AppError(404, 'LOCATION_NOT_FOUND', 'Location not found');
-    }
+    await assertAssetLocation(input.locationId!);
   }
 
   // Check serial number uniqueness on update — live assets only (same
@@ -1023,12 +1000,7 @@ export async function bulkMoveAssets(
   accessibleLocationIds: string[],
 ): Promise<BulkActionResult> {
   // Validate target location once, up front — same as the per-asset path.
-  const target = await prisma.location.findUnique({
-    where: { id: toLocationId, deletedAt: null },
-  });
-  if (!target) {
-    throw new AppError(404, 'LOCATION_NOT_FOUND', 'Target location not found');
-  }
+  await assertAssetLocation(toLocationId);
   const accessibleSet = new Set(accessibleLocationIds);
   if (!accessibleSet.has(toLocationId)) {
     throw new AppError(403, 'LOCATION_FORBIDDEN', 'You do not have access to the target location');

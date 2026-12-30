@@ -102,6 +102,8 @@ const CATEGORIES = [{ id: 'cat-it', code: 'IT', parentId: null }];
 const LOCATION = {
   id: 'loc-1',
   name: 'Head Office',
+  level: 'SITE',
+  isActive: true,
   deletedAt: null,
 };
 
@@ -611,7 +613,7 @@ describe('updateAsset()', () => {
 
   it('creates a LOCATION_TRANSFER movement when locationId changes', async () => {
     mockRepoFindById.mockResolvedValue({ ...EXISTING_ASSET, locationId: 'loc-1' });
-    mockLocationFindUnique.mockResolvedValue({ id: 'loc-2', deletedAt: null });
+    mockLocationFindUnique.mockResolvedValue({ ...LOCATION, id: 'loc-2' });
     makeTxForUpdate({ ...EXISTING_ASSET, locationId: 'loc-2' });
 
     await updateAsset('asset-1', { locationId: 'loc-2' }, USER_ID);
@@ -704,7 +706,7 @@ describe('updateAsset()', () => {
       locationId: 'loc-1',
       assignedToUserId: null,
     });
-    mockLocationFindUnique.mockResolvedValue({ id: 'loc-2', deletedAt: null });
+    mockLocationFindUnique.mockResolvedValue({ ...LOCATION, id: 'loc-2' });
     makeTxForUpdate({ ...EXISTING_ASSET, locationId: 'loc-2', assignedToUserId: 'user-x' });
 
     await updateAsset(

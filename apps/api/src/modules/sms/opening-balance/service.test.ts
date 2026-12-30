@@ -105,7 +105,7 @@ const mockAccess: SmsAccess = {
   byLocation: new Map(),
 };
 
-const mockLocation = { id: SHOWROOM_ID, name: 'Jakarta Showroom', code: 'JKT-01', type: 'SHOWROOM', isActive: true };
+const mockLocation = { id: SHOWROOM_ID, name: 'Jakarta Showroom', code: 'JKT-01', level: 'SITE', holdsStock: true, isActive: true };
 
 function makeReq(): Request {
   return {} as Request;

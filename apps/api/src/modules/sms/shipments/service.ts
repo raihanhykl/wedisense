@@ -6,7 +6,8 @@
  * unit state.
  */
 import { Prisma } from '@prisma/client';
-import { SMS_PERMISSIONS, SMS_STOCK_LOCATION_TYPES } from '@wedisense/shared';
+import { SMS_PERMISSIONS } from '@wedisense/shared';
+import { isStockSite } from '../../locations/structure.js';
 import { AppError } from '../../../middleware/error-handler.js';
 import {
   getSmsAccess,
@@ -894,12 +895,11 @@ async function validateStockLocation(locationId: string): Promise<void> {
   if (!loc.isActive) {
     throw new AppError(422, 'SMS_LOCATION_INACTIVE', 'The destination location is inactive');
   }
-  const allowed = SMS_STOCK_LOCATION_TYPES as readonly string[];
-  if (!allowed.includes(loc.type)) {
+  if (!isStockSite(loc)) {
     throw new AppError(
       422,
       'SMS_INVALID_LOCATION_TYPE',
-      `Location type "${loc.type}" cannot hold stock. Must be one of: ${SMS_STOCK_LOCATION_TYPES.join(', ')}`,
+      'Motorcycle stock can only be kept at a showroom',
     );
   }
 }

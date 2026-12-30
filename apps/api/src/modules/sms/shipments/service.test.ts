@@ -130,7 +130,8 @@ const mockAccess: SmsAccess = {
 const mockLocation = {
   id: DEST_LOCATION_ID,
   name: 'Main Showroom',
-  type: 'SHOWROOM',
+  level: 'SITE',
+  holdsStock: true,
   isActive: true,
 };
 

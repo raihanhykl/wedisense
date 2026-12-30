@@ -77,6 +77,16 @@ enum HandoverFormStatus {
   CANCELLED
 }
 
+/// Where a location sits in the tree: REGION > SITE > AREA.
+///   REGION  groups sites ("Greater Bandung"); holds neither assets nor stock
+///   SITE    one address: a showroom, office or factory
+///   AREA    a part of a site ("Lantai 3", "Service Center"); assets only
+enum LocationLevel {
+  REGION
+  SITE
+  AREA
+}
+
 enum LocationType {
   HEAD_OFFICE
   BRANCH
@@ -368,6 +378,16 @@ model Location {
   parentId String?      @map("parent_id") @db.Uuid
   isActive Boolean      @default(true) @map("is_active")
 
+  level LocationLevel @default(SITE) @map("level")
+
+  // Kecamatan. Required for a SITE, null otherwise. `city` and `province`
+  // above are the names that belong to it, written together with it.
+  districtCode String? @map("district_code")
+
+  // The site keeps motorcycle stock (a showroom in SMS). SITE only, and at
+  // most one active stock site per district — see locations/structure.ts.
+  holdsStock Boolean @default(false) @map("holds_stock")
+
   // Geographic coordinates (decimal degrees, WGS84). Decimal(10,7) ≈ 1cm
   // precision — adequate for site-level pins on Leaflet/OpenStreetMap.
   latitude  Decimal? @map("latitude") @db.Decimal(10, 7)
@@ -406,6 +426,7 @@ model Location {
   parent                      Location?          @relation("LocationTree", fields: [parentId], references: [id], onDelete: SetNull)
   children                    Location[]         @relation("LocationTree")
   contactUser                 User?              @relation("LocationContact", fields: [contactUserId], references: [id], onDelete: SetNull)
+  district                    District?          @relation(fields: [districtCode], references: [code], onDelete: Restrict)
   assets                      Asset[]
   userRoles                   UserRole[]
   movementsFrom               AssetMovement[]    @relation("MovementFromLocation")
@@ -432,7 +453,43 @@ model Location {
   @@index([isActive])
   @@index([deletedAt])
   @@index([contactUserId])
+  @@index([level])
+  @@index([districtCode])
   @@map("locations")
+}
+
+// Official administrative regions (Kepmendagri), loaded from
+// prisma/data/regions.tsv by prisma/seed-regions.ts. Reference data: the
+// government code is the key, and the app never edits these rows.
+
+model Province {
+  code   String @id @map("code") // "32"
+  name   String @map("name")
+  cities City[]
+
+  @@map("provinces")
+}
+
+model City {
+  code         String     @id @map("code") // "32.75"
+  name         String     @map("name") // "Kota Bekasi", "Kabupaten Bekasi"
+  provinceCode String     @map("province_code")
+  province     Province   @relation(fields: [provinceCode], references: [code], onDelete: Restrict)
+  districts    District[]
+
+  @@index([provinceCode])
+  @@map("cities")
+}
+
+model District {
+  code      String     @id @map("code") // "32.75.06"
+  name      String     @map("name")
+  cityCode  String     @map("city_code")
+  city      City       @relation(fields: [cityCode], references: [code], onDelete: Restrict)
+  locations Location[]
+
+  @@index([cityCode])
+  @@map("districts")
 }
 
 model AssetCategory {

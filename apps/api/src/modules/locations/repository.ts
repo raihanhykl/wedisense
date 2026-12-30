@@ -1,5 +1,5 @@
 import { prisma } from '../../lib/prisma.js';
-import type { Prisma } from '@prisma/client';
+import type { LocationLevel, Prisma } from '@prisma/client';
 import type { LocationListFilters } from './types.js';
 
 // Subset of the Prisma client surface exposed inside a $transaction callback.
@@ -17,6 +17,14 @@ function buildWhereClause(filters: LocationListFilters): Prisma.LocationWhereInp
     where.type = filters.type;
   }
 
+  if (filters.level) {
+    where.level = filters.level;
+  }
+
+  if (filters.cityCode) {
+    where.district = { cityCode: filters.cityCode };
+  }
+
   if (filters.isActive !== undefined) {
     where.isActive = filters.isActive;
   }
@@ -26,6 +34,7 @@ function buildWhereClause(filters: LocationListFilters): Prisma.LocationWhereInp
       { name: { contains: filters.search, mode: 'insensitive' } },
       { code: { contains: filters.search, mode: 'insensitive' } },
       { city: { contains: filters.search, mode: 'insensitive' } },
+      { district: { name: { contains: filters.search, mode: 'insensitive' } } },
     ];
   }
 
@@ -56,7 +65,8 @@ export async function findById(id: string) {
   return prisma.location.findFirst({
     where: { id, deletedAt: null },
     include: {
-      parent: { select: { id: true, name: true, code: true } },
+      parent: { select: { id: true, name: true, code: true, level: true, isActive: true } },
+      district: { select: { code: true, name: true, cityCode: true } },
     },
   });
 }
@@ -118,29 +128,35 @@ export async function findTree() {
       name: string;
       code: string;
       type: string;
+      level: LocationLevel;
+      holds_stock: boolean;
       parent_id: string | null;
       is_active: boolean;
       address: string | null;
       city: string | null;
       province: string | null;
+      city_code: string | null;
+      district: string | null;
       direct_asset_count: number;
     }>
   >`
     WITH RECURSIVE location_tree AS (
-      SELECT id, name, code, type, parent_id, is_active, address, city, province, 0 AS depth
+      SELECT id, name, code, type, level, holds_stock, district_code, parent_id, is_active, address, city, province, 0 AS depth
       FROM locations
       WHERE parent_id IS NULL AND deleted_at IS NULL
       UNION ALL
-      SELECT l.id, l.name, l.code, l.type, l.parent_id, l.is_active, l.address, l.city, l.province, lt.depth + 1
+      SELECT l.id, l.name, l.code, l.type, l.level, l.holds_stock, l.district_code, l.parent_id, l.is_active, l.address, l.city, l.province, lt.depth + 1
       FROM locations l
       INNER JOIN location_tree lt ON l.parent_id = lt.id
       WHERE l.deleted_at IS NULL
     )
     SELECT
-      lt.id, lt.name, lt.code, lt.type, lt.parent_id, lt.is_active,
-      lt.address, lt.city, lt.province,
+      lt.id, lt.name, lt.code, lt.type, lt.level::text AS level, lt.holds_stock,
+      lt.parent_id, lt.is_active, lt.address, lt.city, lt.province,
+      d.city_code, d.name AS district,
       COALESCE(ac.cnt, 0)::int AS direct_asset_count
     FROM location_tree lt
+    LEFT JOIN districts d ON d.code = lt.district_code
     LEFT JOIN (
       SELECT location_id, COUNT(*) AS cnt
       FROM assets
@@ -151,6 +167,21 @@ export async function findTree() {
   `;
 
   return rows;
+}
+
+/** The location itself and everything inside it. */
+export async function findDescendantIds(rootId: string): Promise<string[]> {
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+    WITH RECURSIVE descendants AS (
+      SELECT id FROM locations WHERE id = ${rootId}::uuid AND deleted_at IS NULL
+      UNION ALL
+      SELECT l.id FROM locations l
+      INNER JOIN descendants d ON l.parent_id = d.id
+      WHERE l.deleted_at IS NULL
+    )
+    SELECT id FROM descendants
+  `;
+  return rows.map((r) => r.id);
 }
 
 export async function findChildren(parentId: string) {

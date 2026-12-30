@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
+import { locationRefSelect } from '../locations/structure.js';
 
 // ── Date helpers ────────────────────────────────────────────────────────────
 
@@ -208,8 +209,8 @@ export async function getRecentMovements(
       asset: { select: { id: true, assetNumber: true, name: true } },
       fromUser: { select: { id: true, name: true } },
       toUser: { select: { id: true, name: true } },
-      fromLocation: { select: { id: true, name: true } },
-      toLocation: { select: { id: true, name: true } },
+      fromLocation: { select: locationRefSelect },
+      toLocation: { select: locationRefSelect },
       performedBy: { select: { id: true, name: true } },
     },
   });
@@ -238,26 +239,25 @@ export async function getAssetsByLocation(
       ...(locFilter && { locationId: locFilter }),
     },
     _count: { _all: true },
-    orderBy: { _count: { locationId: 'desc' } },
-    take: 10,
   });
-
-  const locationIds = grouped
-    .map((g) => g.locationId)
-    .filter((id): id is string => id !== null);
 
   const locations = await prisma.location.findMany({
-    where: { id: { in: locationIds } },
-    select: { id: true, name: true },
+    where: { id: { in: grouped.map((g) => g.locationId) } },
+    select: locationRefSelect,
   });
+  const byId = new Map(locations.map((l) => [l.id, l]));
 
-  const nameMap = new Map(locations.map((l) => [l.id, l.name]));
-
-  return grouped.map((g) => ({
-    locationId: g.locationId,
-    locationName: g.locationId ? (nameMap.get(g.locationId) ?? 'Unknown') : 'Unknown',
-    count: g._count._all,
-  }));
+  // Assets in a sub-area count towards its site.
+  const bySite = new Map<string, AssetsByLocationItem>();
+  for (const g of grouped) {
+    const location = byId.get(g.locationId);
+    const site = location?.level === 'AREA' && location.parent ? location.parent : location;
+    const id = site?.id ?? g.locationId;
+    const row = bySite.get(id) ?? { locationId: id, locationName: site?.name ?? 'Unknown', count: 0 };
+    row.count += g._count._all;
+    bySite.set(id, row);
+  }
+  return [...bySite.values()].sort((a, b) => b.count - a.count).slice(0, 10);
 }
 
 // ── Assets by category ───────────────────────────────────────────────────────
