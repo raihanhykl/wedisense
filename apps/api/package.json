@@ -17,6 +17,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "tsx prisma/seed.ts",
     "locations:normalize": "tsx --env-file=.env scripts/normalize-locations.ts",
+    "employees:import": "tsx --env-file=.env scripts/import-employees.ts",
     "prisma:studio": "prisma studio"
   },
   "dependencies": {

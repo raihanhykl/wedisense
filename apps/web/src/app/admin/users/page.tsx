@@ -75,7 +75,8 @@ function UsersContent() {
       return (
         u.name.toLowerCase().includes(q) ||
         (u.email ?? "").toLowerCase().includes(q) ||
-        u.employeeId.toLowerCase().includes(q)
+        u.employeeId.toLowerCase().includes(q) ||
+        (u.jobPosition ?? "").toLowerCase().includes(q)
       );
     });
   }, [users, search, accountFilter]);
@@ -146,7 +147,7 @@ function UsersContent() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <input
           type="text"
-          placeholder="Search by name, email or employee ID..."
+          placeholder="Search by name, email, employee ID or job position..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="w-full max-w-sm rounded-md border bg-background px-3 py-2 text-sm"
@@ -178,7 +179,7 @@ function UsersContent() {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/50">
-              <th className="px-4 py-3 text-left font-medium">Name</th>
+              <th className="px-4 py-3 text-left font-medium">Name / Job position</th>
               <th className="px-4 py-3 text-left font-medium">Employee ID</th>
               <th className="px-4 py-3 text-left font-medium">Email</th>
               <th className="px-4 py-3 text-left font-medium">Status</th>
@@ -211,6 +212,11 @@ function UsersContent() {
                 <tr key={user.id} className="border-b last:border-b-0">
                   <td className="px-4 py-3 font-medium">
                     {user.name}
+                    {user.jobPosition && (
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        {user.jobPosition}
+                      </span>
+                    )}
                     {user.phone && (
                       <span className="block text-xs font-normal text-muted-foreground">
                         {user.phone}

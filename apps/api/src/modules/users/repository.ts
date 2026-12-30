@@ -17,6 +17,7 @@ const userSelectFields = {
   name: true,
   email: true,
   employeeId: true,
+  jobPosition: true,
   phone: true,
   avatarUrl: true,
   preferredLanguage: true,
@@ -56,6 +57,7 @@ function buildWhereClause(filters: UserListFilters): Prisma.UserWhereInput {
       { name: { contains: filters.search, mode: 'insensitive' } },
       { email: { contains: filters.search, mode: 'insensitive' } },
       { employeeId: { contains: filters.search, mode: 'insensitive' } },
+      { jobPosition: { contains: filters.search, mode: 'insensitive' } },
     ];
   }
 

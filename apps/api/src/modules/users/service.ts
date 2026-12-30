@@ -73,6 +73,7 @@ export async function createUser(input: CreateUserInput, actorId: string) {
         email,
         passwordHash,
         employeeId: input.employeeId,
+        jobPosition: input.jobPosition ?? null,
         phone: input.phone ?? null,
         avatarUrl: input.avatarUrl ?? null,
         preferredLanguage: input.preferredLanguage ?? 'id',
@@ -190,6 +191,7 @@ export async function bulkCreateUsers(input: BulkCreateUsersInput, actorId: stri
           email: row.email,
           passwordHash: null,
           employeeId: row.employeeId,
+          jobPosition: row.jobPosition ?? null,
           phone: row.phone,
           preferredLanguage: 'id',
           status: row.status ?? 'ACTIVE',
@@ -304,6 +306,7 @@ export async function updateUser(id: string, input: UpdateUserInput, actorId: st
         ...(input.name !== undefined && { name: input.name }),
         ...(email !== undefined && { email }),
         ...(input.employeeId !== undefined && { employeeId: input.employeeId }),
+        ...(input.jobPosition !== undefined && { jobPosition: input.jobPosition }),
         ...(input.phone !== undefined && { phone: input.phone }),
         ...(input.avatarUrl !== undefined && { avatarUrl: input.avatarUrl }),
         ...(input.preferredLanguage !== undefined && {

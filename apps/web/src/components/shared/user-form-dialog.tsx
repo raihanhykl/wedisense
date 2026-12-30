@@ -63,6 +63,7 @@ const employeeSchema = z.object({
   // Backend requires a non-empty employee ID (uniqueness key). Form-level
   // guard so the user sees a clear error inline instead of a 422.
   employeeId: z.string().min(1, "Employee ID is required").max(50),
+  jobPosition: z.string().max(100).optional().default(""),
   phone: z.string().max(20).optional().default(""),
   status: z.enum(STATUS_OPTIONS),
 });
@@ -157,6 +158,7 @@ export default function UserFormDialog({
       email: "",
       password: "",
       employeeId: "",
+      jobPosition: "",
       phone: "",
       status: "ACTIVE",
     },
@@ -194,6 +196,7 @@ export default function UserFormDialog({
           email: editingUser.email ?? "",
           password: "",
           employeeId: editingUser.employeeId ?? "",
+          jobPosition: editingUser.jobPosition ?? "",
           phone: editingUser.phone ?? "",
           status: editingStatus,
         });
@@ -213,6 +216,7 @@ export default function UserFormDialog({
           email: "",
           password: "",
           employeeId: "",
+          jobPosition: "",
           phone: "",
           status: "ACTIVE",
         });
@@ -400,6 +404,7 @@ export default function UserFormDialog({
         name: data.name,
         email,
         employeeId: data.employeeId,
+        jobPosition: data.jobPosition.trim() || null,
         phone: trimmedPhone === "" ? null : trimmedPhone,
         status: data.status,
       };
@@ -502,6 +507,27 @@ export default function UserFormDialog({
                 className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
+          </div>
+
+          {/* Job position */}
+          <div>
+            <label htmlFor="user-job-position" className="mb-1 block text-sm font-medium">
+              Job position
+              <span className="ml-1 font-normal text-muted-foreground">(optional)</span>
+            </label>
+            <input
+              id="user-job-position"
+              {...register("jobPosition")}
+              className={cn(
+                "w-full rounded-md border bg-background px-3 py-2 text-sm",
+                errors.jobPosition && "border-destructive",
+              )}
+            />
+            {errors.jobPosition && (
+              <p className="mt-1 text-xs text-destructive">
+                {errors.jobPosition.message}
+              </p>
+            )}
           </div>
 
           {/* Status */}
