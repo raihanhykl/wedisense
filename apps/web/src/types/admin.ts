@@ -87,6 +87,7 @@ export interface UserListItem {
   /** Null for employee records without an email. */
   email: string | null;
   employeeId: string;
+  jobPosition: string | null;
   phone: string | null;
   status: string;
   /** True when the employee can sign in (has a password). Derived server-side. */
@@ -100,11 +101,20 @@ export interface UserListItem {
   }[];
 }
 
+/** GET /api/users/resigned — someone who left. */
+export interface ResignedUserItem extends UserListItem {
+  /** Set when the employee was removed; null when only the status is Resigned. */
+  deletedAt: string | null;
+  /** Assets still registered to them. */
+  assetsHeld: number;
+}
+
 export interface UserFormData {
   name: string;
   email: string | null;
   password?: string;
   employeeId: string;
+  jobPosition: string | null;
   phone: string;
   status: string;
 }

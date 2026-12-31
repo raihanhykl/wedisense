@@ -225,6 +225,7 @@ model User {
   email             String?    @unique @map("email")
   passwordHash      String?    @map("password_hash")
   employeeId        String     @map("employee_id")
+  jobPosition       String?    @map("job_position")
   phone             String?    @map("phone")
   avatarUrl         String?    @map("avatar_url")
   preferredLanguage String     @default("id") @map("preferred_language")

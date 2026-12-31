@@ -14,6 +14,8 @@ export interface MovementListFilters {
   dateFrom?: Date;
   dateTo?: Date;
   performedByUserId?: string;
+  /** The previous or the new holder is this employee. */
+  userId?: string;
   /** Explicit location filter: from/to involves this location id. */
   locationId?: string;
   sort?: string;

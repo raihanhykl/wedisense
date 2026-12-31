@@ -10,6 +10,7 @@ import {
   bulkCreateUsersSchema,
   createUserAccountSchema,
   userListQuerySchema,
+  resignedListQuerySchema,
   assignRolesSchema,
   resetUserPasswordSchema,
 } from './schema.js';
@@ -68,6 +69,19 @@ router.get(
   asyncHandler(async (_req, res) => {
     const options = await userService.listUserOptions();
     sendSuccess(res, options);
+  }),
+);
+
+// GET /api/users/resigned — employees who left, including removed ones.
+// Managers only: the plain list never shows removed employees.
+router.get(
+  '/resigned',
+  authorize('users:manage'),
+  asyncHandler(async (req, res) => {
+    const query = resignedListQuerySchema.parse(req.query);
+    const { skip, take, page, limit } = parsePagination(query);
+    const { data, total } = await userService.listResignedUsers(query.search, skip, take);
+    sendSuccess(res, data, 200, buildPaginationMeta(page, limit, total));
   }),
 );
 

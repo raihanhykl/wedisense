@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { KeyRound, UserPlus, Users as UsersIcon } from "lucide-react";
+import { AlertTriangle, KeyRound, UserPlus, Users as UsersIcon } from "lucide-react";
 import ProtectedRoute from "@/components/shared/protected-route";
 import { apiGetPaginated, apiDelete } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
@@ -11,18 +11,43 @@ import { toast } from "sonner";
 import UserFormDialog from "@/components/shared/user-form-dialog";
 import BulkEmployeeDialog from "@/components/shared/bulk-employee-dialog";
 import ResetPasswordDialog from "@/components/shared/reset-password-dialog";
-import type { UserListItem } from "@/types/admin";
+import EmployeeHistoryDialog from "@/components/shared/employee-history-dialog";
+import type { ResignedUserItem, UserListItem } from "@/types/admin";
 
 // Account filter — "Employees" are records that never sign in.
 const ACCOUNT_FILTERS = [
   { key: "all", label: "All" },
   { key: "account", label: "With login" },
   { key: "employee", label: "Employees only" },
+  { key: "resigned", label: "Resigned" },
 ] as const;
 type AccountFilter = (typeof ACCOUNT_FILTERS)[number]["key"];
 
+type UserRow = UserListItem & Partial<Pick<ResignedUserItem, "deletedAt" | "assetsHeld">>;
+
+/** Read every page of a user list, at the API's largest page size. */
+async function fetchAll<T>(url: string): Promise<T[]> {
+  const all: T[] = [];
+  for (let page = 1; ; page += 1) {
+    const result = await apiGetPaginated<T[]>(url, { page, limit: 100 });
+    all.push(...result.data);
+    if (page >= result.meta.totalPages) return all;
+  }
+}
+
+function formatDay(value: string): string {
+  return new Date(value).toLocaleDateString("id-ID", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: "Asia/Jakarta",
+  });
+}
+
 function UsersContent() {
   const [users, setUsers] = useState<UserListItem[]>([]);
+  const [resigned, setResigned] = useState<ResignedUserItem[]>([]);
+  const [historyUser, setHistoryUser] = useState<UserRow | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [accountFilter, setAccountFilter] = useState<AccountFilter>("all");
@@ -40,21 +65,13 @@ function UsersContent() {
   const fetchUsers = useCallback(async () => {
     setLoading(true);
     try {
-      // The directory now holds every employee, not just logins, so page
-      // through the API's max page size instead of relying on the default
-      // 20-row first page.
-      const all: UserListItem[] = [];
-      let page = 1;
-      for (;;) {
-        const result = await apiGetPaginated<UserListItem[]>("/api/users", {
-          page,
-          limit: 100,
-        });
-        all.push(...result.data);
-        if (page >= result.meta.totalPages) break;
-        page += 1;
-      }
-      setUsers(all);
+      const [everyone, left] = await Promise.all([
+        fetchAll<UserListItem>("/api/users"),
+        fetchAll<ResignedUserItem>("/api/users/resigned"),
+      ]);
+      // People who left have their own tab.
+      setUsers(everyone.filter((u) => u.status !== "RESIGNED"));
+      setResigned(left);
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to load users"));
     } finally {
@@ -66,19 +83,21 @@ function UsersContent() {
     void fetchUsers();
   }, [fetchUsers]);
 
-  const filteredUsers = useMemo(() => {
+  const filteredUsers = useMemo<UserRow[]>(() => {
     const q = search.trim().toLowerCase();
-    return users.filter((u) => {
+    const source: UserRow[] = accountFilter === "resigned" ? resigned : users;
+    return source.filter((u) => {
       if (accountFilter === "account" && !u.hasAccount) return false;
       if (accountFilter === "employee" && u.hasAccount) return false;
       if (!q) return true;
       return (
         u.name.toLowerCase().includes(q) ||
         (u.email ?? "").toLowerCase().includes(q) ||
-        u.employeeId.toLowerCase().includes(q)
+        u.employeeId.toLowerCase().includes(q) ||
+        (u.jobPosition ?? "").toLowerCase().includes(q)
       );
     });
-  }, [users, search, accountFilter]);
+  }, [users, resigned, search, accountFilter]);
 
   const counts = useMemo(
     () => ({
@@ -119,7 +138,8 @@ function UsersContent() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Users &amp; Employees</h1>
           <p className="text-xs text-muted-foreground">
-            {counts.total} employee(s) · {counts.withAccount} with login
+            {counts.total} employee(s) · {counts.withAccount} with login ·{" "}
+            {resigned.length} resigned
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -146,7 +166,7 @@ function UsersContent() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <input
           type="text"
-          placeholder="Search by name, email or employee ID..."
+          placeholder="Search by name, email, employee ID or job position..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="w-full max-w-sm rounded-md border bg-background px-3 py-2 text-sm"
@@ -178,7 +198,7 @@ function UsersContent() {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/50">
-              <th className="px-4 py-3 text-left font-medium">Name</th>
+              <th className="px-4 py-3 text-left font-medium">Name / Job position</th>
               <th className="px-4 py-3 text-left font-medium">Employee ID</th>
               <th className="px-4 py-3 text-left font-medium">Email</th>
               <th className="px-4 py-3 text-left font-medium">Status</th>
@@ -211,6 +231,11 @@ function UsersContent() {
                 <tr key={user.id} className="border-b last:border-b-0">
                   <td className="px-4 py-3 font-medium">
                     {user.name}
+                    {user.jobPosition && (
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        {user.jobPosition}
+                      </span>
+                    )}
                     {user.phone && (
                       <span className="block text-xs font-normal text-muted-foreground">
                         {user.phone}
@@ -241,9 +266,23 @@ function UsersContent() {
                       {user.status.charAt(0) +
                         user.status.slice(1).toLowerCase()}
                     </span>
+                    {user.deletedAt && (
+                      <span className="mt-1 block whitespace-nowrap text-xs text-muted-foreground">
+                        Removed {formatDay(user.deletedAt)}
+                      </span>
+                    )}
+                    {!!user.assetsHeld && (
+                      <span className="mt-1 flex items-center gap-1 whitespace-nowrap text-xs text-amber-700">
+                        <AlertTriangle className="h-3 w-3" /> Still holds {user.assetsHeld} asset(s)
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3">
-                    {user.hasAccount ? (
+                    {user.hasAccount && user.status === "RESIGNED" ? (
+                      <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">
+                        Login blocked
+                      </span>
+                    ) : user.hasAccount ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800">
                         <KeyRound className="h-3 w-3" /> Has login
                       </span>
@@ -288,12 +327,23 @@ function UsersContent() {
                   <td className="whitespace-nowrap px-4 py-3 text-right">
                     <button
                       type="button"
-                      onClick={() => handleEdit(user)}
+                      onClick={() => setHistoryUser(user)}
+                      title="Assets held and asset movements"
+                      data-tour="user-history-btn"
                       className="rounded px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                     >
-                      Edit
+                      History
                     </button>
-                    {!user.hasAccount && (
+                    {!user.deletedAt && (
+                      <button
+                        type="button"
+                        onClick={() => handleEdit(user)}
+                        className="ml-1 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                      >
+                        Edit
+                      </button>
+                    )}
+                    {user.status !== "RESIGNED" && !user.hasAccount && (
                       <button
                         type="button"
                         onClick={() => handleEdit(user, true)}
@@ -303,7 +353,7 @@ function UsersContent() {
                         Grant login
                       </button>
                     )}
-                    {canResetPassword && user.hasAccount && (
+                    {user.status !== "RESIGNED" && canResetPassword && user.hasAccount && (
                       <button
                         type="button"
                         onClick={() => setResetPasswordUser(user)}
@@ -313,13 +363,15 @@ function UsersContent() {
                         Reset password
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete(user)}
-                      className="ml-1 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-destructive hover:text-destructive-foreground"
-                    >
-                      Delete
-                    </button>
+                    {user.status !== "RESIGNED" && (
+                      <button
+                        type="button"
+                        onClick={() => void handleDelete(user)}
+                        className="ml-1 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-destructive hover:text-destructive-foreground"
+                      >
+                        Delete
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))
@@ -341,6 +393,8 @@ function UsersContent() {
         onClose={() => setBulkOpen(false)}
         onSuccess={() => void fetchUsers()}
       />
+
+      <EmployeeHistoryDialog employee={historyUser} onClose={() => setHistoryUser(null)} />
 
       <ResetPasswordDialog
         open={resetPasswordUser !== null}

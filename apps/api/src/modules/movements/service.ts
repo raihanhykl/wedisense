@@ -45,6 +45,11 @@ function buildWhereClause(
   if (filters.performedByUserId) {
     conditions.push({ performedByUserId: filters.performedByUserId });
   }
+  if (filters.userId) {
+    conditions.push({
+      OR: [{ fromUserId: filters.userId }, { toUserId: filters.userId }],
+    });
+  }
   if (filters.dateFrom || filters.dateTo) {
     conditions.push({
       createdAt: {

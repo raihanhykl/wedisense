@@ -9,6 +9,12 @@ const optionalEmail = z.preprocess(
   z.string().email().nullable().optional(),
 );
 
+// Same for the job position: a blank field is stored as null.
+const optionalJobPosition = z.preprocess(
+  (v) => (typeof v === 'string' && v.trim() === '' ? null : v),
+  z.string().trim().max(100).nullable().optional(),
+);
+
 /**
  * A User row is an EMPLOYEE record; the login account on top of it is
  * optional. `password` present ⇒ create an account, which also requires
@@ -21,6 +27,7 @@ export const createUserSchema = z
     email: optionalEmail,
     password: z.string().min(8).optional(),
     employeeId: z.string().min(1).max(50),
+    jobPosition: optionalJobPosition,
     phone: z.string().max(20).nullable().optional(),
     avatarUrl: z.string().url().nullable().optional(),
     preferredLanguage: z.string().max(5).optional(),
@@ -40,6 +47,7 @@ export const updateUserSchema = z.object({
   name: z.string().min(1).max(255).optional(),
   email: optionalEmail,
   employeeId: z.string().min(1).max(50).optional(),
+  jobPosition: optionalJobPosition,
   phone: z.string().max(20).nullable().optional(),
   avatarUrl: z.string().url().nullable().optional(),
   preferredLanguage: z.string().max(5).optional(),
@@ -59,6 +67,7 @@ export const bulkCreateUsersSchema = z.object({
       z.object({
         name: z.string().trim().min(1).max(255),
         employeeId: z.string().trim().min(1).max(50),
+        jobPosition: optionalJobPosition,
         email: optionalEmail,
         phone: z.string().trim().max(20).nullable().optional(),
         status: userStatusEnum.optional(),
@@ -87,6 +96,12 @@ export const userListQuerySchema = z.object({
   hasAccount: z
     .preprocess((v) => (v === 'true' ? true : v === 'false' ? false : v), z.boolean())
     .optional(),
+});
+
+export const resignedListQuerySchema = userListQuerySchema.pick({
+  page: true,
+  limit: true,
+  search: true,
 });
 
 export const assignRolesSchema = z.object({

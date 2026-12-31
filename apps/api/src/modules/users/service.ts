@@ -32,6 +32,11 @@ export async function getUser(id: string) {
   return user;
 }
 
+/** Employees who left, with what is still registered to them. */
+export async function listResignedUsers(search: string | undefined, skip: number, take: number) {
+  return userRepo.findResigned(search, skip, take);
+}
+
 /** Active employees for pickers — see repository.findOptions(). */
 export async function listUserOptions() {
   return userRepo.findOptions();
@@ -73,6 +78,7 @@ export async function createUser(input: CreateUserInput, actorId: string) {
         email,
         passwordHash,
         employeeId: input.employeeId,
+        jobPosition: input.jobPosition ?? null,
         phone: input.phone ?? null,
         avatarUrl: input.avatarUrl ?? null,
         preferredLanguage: input.preferredLanguage ?? 'id',
@@ -190,6 +196,7 @@ export async function bulkCreateUsers(input: BulkCreateUsersInput, actorId: stri
           email: row.email,
           passwordHash: null,
           employeeId: row.employeeId,
+          jobPosition: row.jobPosition ?? null,
           phone: row.phone,
           preferredLanguage: 'id',
           status: row.status ?? 'ACTIVE',
@@ -304,6 +311,7 @@ export async function updateUser(id: string, input: UpdateUserInput, actorId: st
         ...(input.name !== undefined && { name: input.name }),
         ...(email !== undefined && { email }),
         ...(input.employeeId !== undefined && { employeeId: input.employeeId }),
+        ...(input.jobPosition !== undefined && { jobPosition: input.jobPosition }),
         ...(input.phone !== undefined && { phone: input.phone }),
         ...(input.avatarUrl !== undefined && { avatarUrl: input.avatarUrl }),
         ...(input.preferredLanguage !== undefined && {
