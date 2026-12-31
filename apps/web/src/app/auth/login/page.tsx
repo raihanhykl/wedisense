@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { apiPost } from "@/lib/api";
+import { apiPost, LOGIN_URL } from "@/lib/api";
 import { useAuthStore, type AuthUser } from "@/stores/auth.store";
 import { landingPath } from "@/lib/systems";
 import PasswordInput from "@/components/shared/password-input";
@@ -30,6 +30,7 @@ export default function LoginPage() {
   const {
     register,
     handleSubmit,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -37,13 +38,14 @@ export default function LoginPage() {
   });
 
   async function onSubmit(data: LoginFormValues) {
-    setServerError(null);
     try {
-      const res = await apiPost<LoginResponse>("/api/auth/login", data);
+      const res = await apiPost<LoginResponse>(LOGIN_URL, data);
       setAuth(res.accessToken, res.user);
       router.push(landingPath(res.user.permissions));
     } catch {
+      // Keep both fields filled; select the password so typing replaces it.
       setServerError("Invalid email or password");
+      setFocus("password", { shouldSelect: true });
     }
   }
 
@@ -93,7 +95,10 @@ export default function LoginPage() {
             <PasswordInput
               id="password"
               autoComplete="current-password"
-              {...register("password")}
+              invalid={!!serverError}
+              {...register("password", {
+                onChange: () => setServerError(null),
+              })}
               className="px-3 py-2 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
             {errors.password && (
@@ -102,7 +107,9 @@ export default function LoginPage() {
           </div>
 
           {serverError && (
-            <p className="text-sm text-red-600">{serverError}</p>
+            <p role="alert" className="text-sm text-red-600">
+              {serverError}
+            </p>
           )}
 
           <button
