@@ -25,6 +25,8 @@ export interface AssetListFilters {
   condition?: string;
   categoryId?: string;
   locationId?: string;
+  /** Every site in this city, sub-areas included. */
+  cityCode?: string;
   assignedToUserId?: string;
   /** Filter assets to a single product entry. */
   productId?: string;

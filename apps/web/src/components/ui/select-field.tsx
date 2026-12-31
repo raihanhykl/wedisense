@@ -18,6 +18,8 @@ import { RequiredGuard } from "./required-guard";
 export interface SelectOption {
   value: string;
   label: string;
+  /** Second line in the list; searched too. */
+  hint?: string;
 }
 
 export interface SelectFieldProps {
@@ -67,6 +69,16 @@ function TriggerText({ value, options, placeholder, prefix }: FieldProps) {
   );
 }
 
+function OptionText({ option, label }: { option: SelectOption; label?: React.ReactNode }) {
+  if (!option.hint) return <>{label ?? option.label}</>;
+  return (
+    <span className="min-w-0">
+      {label ?? option.label}
+      <span className="block truncate text-xs font-normal text-muted-foreground">{option.hint}</span>
+    </span>
+  );
+}
+
 function MenuSelect(props: FieldProps) {
   const { value, onValueChange, options, disabled, id, invalid } = props;
   const known = options.some((o) => o.value === value);
@@ -109,7 +121,10 @@ function MenuSelect(props: FieldProps) {
                 <SelectPrimitive.ItemIndicator className="absolute left-2">
                   <Check className="h-4 w-4" />
                 </SelectPrimitive.ItemIndicator>
-                <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
+                <OptionText
+                  option={o}
+                  label={<SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>}
+                />
               </SelectPrimitive.Item>
             ))}
           </SelectPrimitive.Viewport>
@@ -155,7 +170,7 @@ function SearchSelect(props: FieldProps) {
               <Command.Item
                 key={o.value}
                 value={o.value || EMPTY}
-                keywords={[o.label]}
+                keywords={[o.label, o.hint ?? ""]}
                 onSelect={() => {
                   onValueChange(o.value);
                   setOpen(false);
@@ -163,7 +178,7 @@ function SearchSelect(props: FieldProps) {
                 className={cn(itemClass, "data-[selected=true]:bg-accent")}
               >
                 {o.value === value && <Check className="absolute left-2 h-4 w-4" />}
-                {o.label}
+                <OptionText option={o} />
               </Command.Item>
             ))}
           </Command.List>

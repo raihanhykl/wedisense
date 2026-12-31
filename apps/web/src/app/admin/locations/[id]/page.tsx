@@ -9,11 +9,13 @@ import {
   Download,
   Edit2,
   MapPin,
+  Plus,
   Power,
   PowerOff,
   QrCode,
   RefreshCw,
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   Cell,
@@ -29,9 +31,10 @@ import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import LocationFormDialog from "@/components/shared/location-form-dialog";
 import LocationArchiveDialog from "@/components/shared/location-archive-dialog";
-import { getLocationTypeLabel } from "@/lib/location-types";
-import { useLocationTree } from "@/hooks/use-reference-data";
-import type { LocationFlat, LocationNode } from "@/types/admin";
+import { getLocationLevelLabel, getLocationTypeLabel } from "@/lib/location-types";
+import { locationLabel } from "@/lib/location-tree";
+import { referenceQueryKeys, useLocationTree } from "@/hooks/use-reference-data";
+import type { LocationFlat, LocationNode, LocationRef } from "@/types/admin";
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -62,7 +65,7 @@ interface AssetRow {
   assetNumber: string;
   status: string;
   condition: string;
-  location: { id: string; name: string; code: string } | null;
+  location: LocationRef | null;
 }
 
 interface MovementRow {
@@ -75,8 +78,8 @@ interface MovementRow {
   asset: { id: string; name: string; assetNumber: string };
   fromUser: { id: string; name: string } | null;
   toUser: { id: string; name: string } | null;
-  fromLocation: { id: string; name: string; code: string } | null;
-  toLocation: { id: string; name: string; code: string } | null;
+  fromLocation: LocationRef | null;
+  toLocation: LocationRef | null;
   performedBy: { id: string; name: string } | null;
 }
 
@@ -155,6 +158,8 @@ export default function LocationDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [reactivating, setReactivating] = useState(false);
+  const [addAreaOpen, setAddAreaOpen] = useState(false);
+  const queryClient = useQueryClient();
 
   // We also pull the global tree so the Sub-locations tab can render the
   // subtree rooted here without a second endpoint. Cached via TanStack
@@ -200,11 +205,9 @@ export default function LocationDetailPage() {
     if (!location) return;
     setReactivating(true);
     try {
-      const updated = await apiPost<LocationFlat>(
-        `/api/locations/${id}/reactivate`,
-        {},
-      );
-      setLocation(updated);
+      await apiPost(`/api/locations/${id}/reactivate`, {});
+      void queryClient.invalidateQueries({ queryKey: referenceQueryKeys.locations() });
+      await fetchAll();
       toast.success("Location reactivated");
     } catch (e) {
       toast.error(getApiErrorMessage(e, "Reactivate failed"));
@@ -267,6 +270,9 @@ export default function LocationDetailPage() {
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
             <span className="rounded-full bg-secondary px-2 py-0.5 font-medium text-secondary-foreground">
               {location.code}
+            </span>
+            <span className="rounded-full bg-secondary px-2 py-0.5 font-medium text-secondary-foreground">
+              {getLocationLevelLabel(location.level)}
             </span>
             <span className="rounded-full bg-secondary px-2 py-0.5 font-medium text-secondary-foreground">
               {getLocationTypeLabel(location.type)}
@@ -357,7 +363,21 @@ export default function LocationDetailPage() {
         />
       )}
       {activeTab === "assets" && <AssetsTab locationId={id} />}
-      {activeTab === "sublocations" && <SubLocationsTab subtree={subtree} />}
+      {activeTab === "sublocations" && (
+        <>
+          {location.level === "SITE" && location.isActive && (
+            <button
+              type="button"
+              onClick={() => setAddAreaOpen(true)}
+              data-tour="add-sub-area"
+              className="mb-3 inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add sub-area
+            </button>
+          )}
+          <SubLocationsTab subtree={subtree} />
+        </>
+      )}
       {activeTab === "activity" && <ActivityTab locationId={id} />}
 
       {/* Edit dialog reuses the existing form. */}
@@ -369,6 +389,13 @@ export default function LocationDetailPage() {
           setEditOpen(false);
           void fetchAll();
         }}
+      />
+
+      <LocationFormDialog
+        open={addAreaOpen}
+        onClose={() => setAddAreaOpen(false)}
+        newAreaOf={id}
+        onSuccess={() => void fetchAll()}
       />
 
       {/* Archive flow — handles both 'no assets' and 'must migrate first'. */}
@@ -441,10 +468,18 @@ function OverviewTab({
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
           <dt className="text-muted-foreground">Address</dt>
           <dd>{location.address || "—"}</dd>
-          <dt className="text-muted-foreground">City</dt>
-          <dd>{location.city || "—"}</dd>
-          <dt className="text-muted-foreground">Province</dt>
-          <dd>{location.province || "—"}</dd>
+          {location.level === "SITE" && (
+            <>
+              <dt className="text-muted-foreground">District</dt>
+              <dd>{location.district?.name ?? "—"}</dd>
+              <dt className="text-muted-foreground">City</dt>
+              <dd>{location.city || "—"}</dd>
+              <dt className="text-muted-foreground">Province</dt>
+              <dd>{location.province || "—"}</dd>
+              <dt className="text-muted-foreground">Motorcycle stock</dt>
+              <dd>{location.holdsStock ? "Kept here" : "Not kept here"}</dd>
+            </>
+          )}
           <dt className="text-muted-foreground">Type</dt>
           <dd>{getLocationTypeLabel(location.type)}</dd>
           <dt className="text-muted-foreground">Status</dt>
@@ -669,7 +704,7 @@ function AssetsTab({ locationId }: { locationId: string }) {
             </span>
             {a.location && (
               <span className="hidden text-xs text-muted-foreground md:inline">
-                {a.location.name}
+                {locationLabel(a.location)}
               </span>
             )}
             <span
@@ -924,7 +959,7 @@ function ActivityTab({ locationId }: { locationId: string }) {
                   href={`/admin/locations/${m.fromLocation.id}`}
                   className="hover:text-primary"
                 >
-                  {m.fromLocation.name}
+                  {locationLabel(m.fromLocation)}
                 </Link>
               )}
               {m.fromLocation && m.toLocation && (
@@ -935,7 +970,7 @@ function ActivityTab({ locationId }: { locationId: string }) {
                   href={`/admin/locations/${m.toLocation.id}`}
                   className="hover:text-primary"
                 >
-                  {m.toLocation.name}
+                  {locationLabel(m.toLocation)}
                 </Link>
               )}
               {m.performedBy && (

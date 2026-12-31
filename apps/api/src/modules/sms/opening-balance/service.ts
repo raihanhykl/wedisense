@@ -10,7 +10,9 @@
  * orderLineId null and isOpeningBalance true.
  */
 import ExcelJS from 'exceljs';
-import { SMS_PERMISSIONS, SMS_STOCK_LOCATION_TYPES } from '@wedisense/shared';
+import { SMS_PERMISSIONS } from '@wedisense/shared';
+import type { LocationLevel } from '@prisma/client';
+import { isStockSite } from '../../locations/structure.js';
 import { prisma } from '../../../lib/prisma.js';
 import { AppError } from '../../../middleware/error-handler.js';
 import {
@@ -875,7 +877,7 @@ function physicalLocationForState(
 
 /** Validate that a location is a valid, active stock showroom. */
 function validateStockLocationRow(
-  loc: { id: string; type: string; isActive: boolean } | null,
+  loc: { id: string; level: LocationLevel; holdsStock: boolean; isActive: boolean } | null,
   locationId: string,
 ): void {
   if (!loc) {
@@ -884,12 +886,11 @@ function validateStockLocationRow(
   if (!loc.isActive) {
     throw new AppError(422, 'SMS_LOCATION_INACTIVE', 'Location is inactive');
   }
-  const allowed = SMS_STOCK_LOCATION_TYPES as readonly string[];
-  if (!allowed.includes(loc.type)) {
+  if (!isStockSite(loc)) {
     throw new AppError(
       422,
       'SMS_INVALID_LOCATION_TYPE',
-      `Location type "${loc.type}" cannot hold stock. Must be one of: ${SMS_STOCK_LOCATION_TYPES.join(', ')}`,
+      'Motorcycle stock can only be kept at a showroom',
     );
   }
 }

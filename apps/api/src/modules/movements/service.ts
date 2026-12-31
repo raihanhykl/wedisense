@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
+import { assertAssetLocation } from '../locations/structure.js';
 import { AppError } from '../../middleware/error-handler.js';
 import { parsePagination, buildPaginationMeta } from '../../utils/pagination.js';
 import { generateMovementRef } from '../../utils/movement-ref.js';
@@ -425,6 +426,7 @@ async function handleLocationTransfer(input: CreateMovementInput, performedByUse
   if (!toLocationId) {
     throw new AppError(400, 'TO_LOCATION_REQUIRED', 'toLocationId is required for LOCATION_TRANSFER');
   }
+  await assertAssetLocation(toLocationId);
 
   return prisma.$transaction(async (tx) => {
     const asset = await requireAsset(tx, input.assetId, 'LOCATION_TRANSFER');

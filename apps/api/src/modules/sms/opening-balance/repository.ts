@@ -7,14 +7,14 @@
 import { prisma } from '../../../lib/prisma.js';
 import type { PrismaTransactionClient } from '../lib/types.js';
 import type { VariantLookupRow, UserLookupRow, ShowroomLookupRow } from './row-validator.js';
-import { SMS_STOCK_LOCATION_TYPES } from '@wedisense/shared';
+import { STOCK_SITE_WHERE } from '../../locations/structure.js';
 
 // ── Location validation ───────────────────────────────────────────────────────
 
 export async function findStockLocation(locationId: string) {
   return prisma.location.findUnique({
     where: { id: locationId, deletedAt: null },
-    select: { id: true, name: true, code: true, type: true, isActive: true },
+    select: { id: true, name: true, code: true, level: true, holdsStock: true, isActive: true },
   });
 }
 
@@ -42,11 +42,7 @@ export async function findActiveUsersForMatching(): Promise<UserLookupRow[]> {
 
 export async function findActiveStockShowrooms(): Promise<ShowroomLookupRow[]> {
   return prisma.location.findMany({
-    where: {
-      deletedAt: null,
-      isActive: true,
-      type: { in: [...SMS_STOCK_LOCATION_TYPES] },
-    },
+    where: STOCK_SITE_WHERE,
     select: { id: true, code: true, name: true },
     orderBy: { name: 'asc' },
   });

@@ -14,7 +14,7 @@ import { apiPost } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { useUsers, formatUserOption } from "@/hooks/use-reference-data";
 import { cn } from "@/lib/utils";
-import LocationTreePicker from "./location-tree-picker";
+import LocationTreePicker, { ASSET_LEVELS } from "./location-tree-picker";
 
 // Backend's BulkActionResult shape. Kept in sync with apps/api/src/modules/
 // assets/service.ts — only the fields the UI surfaces.
@@ -334,6 +334,7 @@ function MoveLocationDialog({
       <LocationTreePicker
         value={locationId}
         onChange={setLocationId}
+        levels={ASSET_LEVELS}
         placeholder="Select target location..."
       />
       <DialogActions

@@ -1,12 +1,19 @@
 // ── Location types ────────────────────────────────────────────────────
-import type { LocationTypeValue } from "@/lib/location-types";
+import type { LocationLevel, LocationTypeValue } from "@/lib/location-types";
 
 export interface LocationNode {
   id: string;
   name: string;
   code: string;
   type: LocationTypeValue;
+  level: LocationLevel;
+  /** Keeps motorcycle stock: a showroom in Stock Management. */
+  holdsStock: boolean;
   isActive: boolean;
+  /** Set on sites only. */
+  cityCode: string | null;
+  city: string | null;
+  district: string | null;
   /** Assets pinned directly to this location (excludes descendants). */
   directAssetCount: number;
   /** Assets in this location plus the entire descendant subtree. */
@@ -14,15 +21,13 @@ export interface LocationNode {
   children: LocationNode[];
 }
 
-export interface LocationFormData {
+/** A location as other records refer to it, with the site a sub-area is in. */
+export interface LocationRef {
+  id: string;
   name: string;
-  code: string;
-  address: string;
-  city: string;
-  province: string;
-  type: LocationTypeValue;
-  parentId: string | null;
-  isActive: boolean;
+  code?: string;
+  level?: LocationLevel;
+  parent?: { id: string; name: string } | null;
 }
 
 /** Day-of-week hours. `null` (or absent key) = unspecified; `"closed"` =
@@ -48,9 +53,13 @@ export interface LocationFlat {
   name: string;
   code: string;
   type: LocationTypeValue;
+  level: LocationLevel;
+  holdsStock: boolean;
   address: string | null;
+  /** City and province follow from the district. */
   city: string | null;
   province: string | null;
+  district: { code: string; name: string; cityCode: string } | null;
   parentId: string | null;
   isActive: boolean;
   // Metadata added in Tier 4. All nullable on the DB side; the frontend
@@ -189,7 +198,7 @@ export interface AssetListItem {
     model: string | null;
     category: { id: string; name: string } | null;
   } | null;
-  location: { id: string; name: string; code: string };
+  location: LocationRef;
   assignedTo: { id: string; name: string; email: string | null } | null;
   /** Procurement provenance summary — null for assets not created via
    *  a procurement batch. The PO summary is included inline so the list
@@ -237,6 +246,7 @@ export interface AssetListViewConfig {
   search?: string;
   statusFilter?: string;
   locationFilter?: string;
+  cityFilter?: string;
   categoryFilter?: string;
   assignedToFilter?: string;
   productFilter?: string;
@@ -342,8 +352,8 @@ export interface MovementListItem {
   asset: { id: string; name: string; assetNumber: string };
   fromUser: { id: string; name: string } | null;
   toUser: { id: string; name: string } | null;
-  fromLocation: { id: string; name: string } | null;
-  toLocation: { id: string; name: string } | null;
+  fromLocation: LocationRef | null;
+  toLocation: LocationRef | null;
   performedBy: { id: string; name: string };
   approvedBy: { id: string; name: string } | null;
   /** The signed BAST authorising this movement, when one was cited. */
@@ -608,8 +618,8 @@ export interface RecentMovement {
   asset: { id: string; assetNumber: string; name: string };
   fromUser: { id: string; name: string } | null;
   toUser: { id: string; name: string } | null;
-  fromLocation: { id: string; name: string } | null;
-  toLocation: { id: string; name: string } | null;
+  fromLocation: LocationRef | null;
+  toLocation: LocationRef | null;
   performedBy: { id: string; name: string };
 }
 
@@ -1036,8 +1046,8 @@ export interface HandoverFormListItem {
   toUser: HandoverParty | null;
   acknowledgedBy: HandoverParty | null;
   createdBy: { id: string; name: string } | null;
-  fromLocation: { id: string; name: string } | null;
-  toLocation: { id: string; name: string } | null;
+  fromLocation: LocationRef | null;
+  toLocation: LocationRef | null;
   _count: { items: number; movements: number };
 }
 

@@ -267,7 +267,14 @@ export default function AssetDetailPage() {
               <StatusBadge status={asset.status} />
             </InfoRow>
             <InfoRow label="Condition">{asset.condition}</InfoRow>
-            <InfoRow label="Location">{asset.location.name}</InfoRow>
+            <InfoRow label="Location">
+              {asset.location.level === "AREA" && asset.location.parent
+                ? asset.location.parent.name
+                : asset.location.name}
+            </InfoRow>
+            <InfoRow label="Sub-area">
+              {asset.location.level === "AREA" ? asset.location.name : "-"}
+            </InfoRow>
             <InfoRow label="Assigned To">
               {asset.assignedTo ? (
                 <span>

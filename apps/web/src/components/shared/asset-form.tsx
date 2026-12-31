@@ -5,7 +5,8 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { getApiErrorMessage } from "@/lib/error";
-import { useLocations, useUsers, formatUserOption } from "@/hooks/use-reference-data";
+import { useUsers, formatUserOption } from "@/hooks/use-reference-data";
+import AssetLocationFields from "@/components/shared/asset-location-fields";
 import ProductPicker from "@/components/shared/product-picker";
 import type { AssetFormData } from "@/types/admin";
 
@@ -71,7 +72,6 @@ export default function AssetForm({
   const [productLabel, setProductLabel] = useState(defaultProductLabel ?? "");
 
   // Reference data via TanStack Query — cached across page mounts.
-  const { data: locations = [] } = useLocations();
   const { data: users = [] } = useUsers();
 
   const {
@@ -168,9 +168,9 @@ export default function AssetForm({
       className="space-y-8"
     >
       {/* Product & Basic */}
-      <fieldset className="rounded-lg border bg-card p-5">
+      <fieldset className="min-w-0 rounded-lg border bg-card p-5">
         <legend className="px-2 text-lg font-semibold">Basic Info</legend>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div className="mt-4 grid gap-4 [&>*]:min-w-0 sm:grid-cols-2">
           {/* Product picker (Phase 17 v2 — autocomplete + quick-save).
               Auto-fills the asset `name` field with the chosen
               product's name on first pick (only when the form is in
@@ -230,27 +230,18 @@ export default function AssetForm({
             />
           </div>
 
-          {/* Location */}
-          <div>
-            <label htmlFor="locationId" className={labelClass}>
-              Location
-            </label>
-            <select
-              id="locationId"
-              {...register("locationId")}
-              className={fieldClass}
-            >
-              <option value="">-- Select location --</option>
-              {locations.map((loc) => (
-                <option key={loc.id} value={loc.id}>
-                  {loc.name}
-                </option>
-              ))}
-            </select>
-            {errors.locationId && (
-              <p className={errorClass}>{errors.locationId.message}</p>
+          {/* Location and sub-area */}
+          <Controller
+            name="locationId"
+            control={control}
+            render={({ field }) => (
+              <AssetLocationFields
+                value={field.value}
+                onChange={field.onChange}
+                error={errors.locationId?.message}
+              />
             )}
-          </div>
+          />
 
           {/* Assigned To */}
           <div>
@@ -316,9 +307,9 @@ export default function AssetForm({
       </fieldset>
 
       {/* Financial */}
-      <fieldset className="rounded-lg border bg-card p-5">
+      <fieldset className="min-w-0 rounded-lg border bg-card p-5">
         <legend className="px-2 text-lg font-semibold">Financial</legend>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div className="mt-4 grid gap-4 [&>*]:min-w-0 sm:grid-cols-2">
           <div>
             <label htmlFor="purchaseDate" className={labelClass}>
               Purchase Date
@@ -377,9 +368,9 @@ export default function AssetForm({
       </fieldset>
 
       {/* Warranty */}
-      <fieldset className="rounded-lg border bg-card p-5">
+      <fieldset className="min-w-0 rounded-lg border bg-card p-5">
         <legend className="px-2 text-lg font-semibold">Warranty</legend>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div className="mt-4 grid gap-4 [&>*]:min-w-0 sm:grid-cols-2">
           <div>
             <label htmlFor="warrantyStartDate" className={labelClass}>
               Warranty Start Date
@@ -406,7 +397,7 @@ export default function AssetForm({
       </fieldset>
 
       {/* Notes */}
-      <fieldset className="rounded-lg border bg-card p-5">
+      <fieldset className="min-w-0 rounded-lg border bg-card p-5">
         <legend className="px-2 text-lg font-semibold">Notes</legend>
         <div className="mt-4">
           <textarea

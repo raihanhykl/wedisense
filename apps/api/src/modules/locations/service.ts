@@ -4,6 +4,14 @@ import { Prisma } from '@prisma/client';
 import * as locationRepo from './repository.js';
 import { bulkMoveAssets } from '../assets/service.js';
 import { generateLocationQrCode } from '../../lib/barcode.js';
+import {
+  assertNoActiveChildren,
+  assertNoStock,
+  assertOnlyStockSiteInDistrict,
+  assertStructure,
+  structureColumns,
+  type StructureInput,
+} from './structure.js';
 import type { LocationListFilters, LocationTreeNode } from './types.js';
 import type { CreateLocationInput, UpdateLocationInput } from './schema.js';
 import type { LocationType } from '@prisma/client';
@@ -24,6 +32,20 @@ export async function getLocation(id: string) {
   return location;
 }
 
+/** Prisma writes a foreign key and a nested relation in different input types. */
+function districtRelation<T extends { districtCode: string | null }>(columns: T) {
+  const { districtCode, ...rest } = columns;
+  return { ...rest, ...(districtCode && { district: { connect: { code: districtCode } } }) };
+}
+
+async function findParent(id: string) {
+  const parent = await locationRepo.findById(id);
+  if (!parent) {
+    throw new AppError(404, 'PARENT_NOT_FOUND', 'Parent location not found');
+  }
+  return parent;
+}
+
 export async function createLocation(input: CreateLocationInput, userId: string) {
   // Check unique code
   const existing = await locationRepo.findByCode(input.code);
@@ -31,27 +53,28 @@ export async function createLocation(input: CreateLocationInput, userId: string)
     throw new AppError(409, 'DUPLICATE_CODE', `Location code "${input.code}" already exists`);
   }
 
-  // If parentId provided, verify it exists
-  if (input.parentId) {
-    const parent = await locationRepo.findById(input.parentId);
-    if (!parent) {
-      throw new AppError(404, 'PARENT_NOT_FOUND', 'Parent location not found');
-    }
-  }
+  const parent = input.parentId ? await findParent(input.parentId) : null;
+  const structure: StructureInput = {
+    level: input.level,
+    isActive: input.isActive ?? true,
+    districtCode: input.districtCode ?? null,
+    holdsStock: input.holdsStock ?? false,
+  };
+  assertStructure(structure, parent);
 
   // Wrap the create + audit in a single transaction so a crash between the
   // two awaits can't leave an unaudited location row. Phase 16 Tier 6 audit
   // catch — see docs/conventions/audit-pattern.md §3a for the pattern.
   const location = await prisma.$transaction(async (tx) => {
+    await assertOnlyStockSiteInDistrict(tx, structure);
     const created = await locationRepo.create(
       {
         name: input.name,
         code: input.code,
         address: input.address ?? null,
-        city: input.city ?? null,
-        province: input.province ?? null,
         type: input.type,
-        isActive: input.isActive ?? true,
+        isActive: structure.isActive,
+        ...districtRelation(await structureColumns(tx, structure)),
         ...(input.parentId && { parent: { connect: { id: input.parentId } } }),
         // Optional metadata fields. Undefined-vs-null distinction matters
         // for Prisma: undefined = "don't set", null = "explicitly null".
@@ -118,10 +141,7 @@ export async function updateLocation(id: string, input: UpdateLocationInput, use
       throw new AppError(400, 'SELF_PARENT', 'A location cannot be its own parent');
     }
     if (input.parentId !== null) {
-      const parent = await locationRepo.findById(input.parentId);
-      if (!parent) {
-        throw new AppError(404, 'PARENT_NOT_FOUND', 'Parent location not found');
-      }
+      await findParent(input.parentId);
       // Walk the ancestor chain of the proposed parent. If the current
       // location appears among its ancestors, the new edge would close a
       // cycle: A → B → C → A. The recursive CTE in findAncestors() is
@@ -138,12 +158,20 @@ export async function updateLocation(id: string, input: UpdateLocationInput, use
     }
   }
 
+  // The structure is checked as it will be after the update.
+  const parentId = input.parentId === undefined ? existing.parentId : input.parentId;
+  const next: StructureInput = {
+    level: input.level ?? existing.level,
+    isActive: input.isActive ?? existing.isActive,
+    districtCode: input.districtCode === undefined ? existing.districtCode : input.districtCode,
+    holdsStock: input.holdsStock ?? existing.holdsStock,
+  };
+  assertStructure(next, parentId ? await findParent(parentId) : null);
+
   const updateData: Record<string, unknown> = {};
   if (input.name !== undefined) updateData['name'] = input.name;
   if (input.code !== undefined) updateData['code'] = input.code;
   if (input.address !== undefined) updateData['address'] = input.address;
-  if (input.city !== undefined) updateData['city'] = input.city;
-  if (input.province !== undefined) updateData['province'] = input.province;
   if (input.type !== undefined) updateData['type'] = input.type;
   if (input.isActive !== undefined) updateData['isActive'] = input.isActive;
   if (input.parentId !== undefined) {
@@ -179,7 +207,16 @@ export async function updateLocation(id: string, input: UpdateLocationInput, use
   }
 
   const updated = await prisma.$transaction(async (tx) => {
-    const next = await locationRepo.update(id, updateData, tx);
+    await assertLevelChange(tx, existing, next);
+    await assertOnlyStockSiteInDistrict(tx, next, id);
+    const { districtCode, ...columns } = await structureColumns(tx, next);
+    Object.assign(updateData, columns, {
+      district: districtCode ? { connect: { code: districtCode } } : { disconnect: true },
+    });
+    if (existing.isActive && !next.isActive) {
+      await assertCanArchive(tx, id);
+    }
+    const saved = await locationRepo.update(id, updateData, tx);
     await tx.auditLog.create({
       data: {
         userId,
@@ -187,13 +224,53 @@ export async function updateLocation(id: string, input: UpdateLocationInput, use
         resourceType: 'Location',
         resourceId: id,
         oldValues: existing as unknown as Prisma.InputJsonValue,
-        newValues: next as unknown as Prisma.InputJsonValue,
+        newValues: saved as unknown as Prisma.InputJsonValue,
       },
     });
-    return next;
+    return saved;
   });
 
   return updated;
+}
+
+/** What must be empty before a location can change role in the tree. */
+async function assertLevelChange(
+  tx: Prisma.TransactionClient,
+  before: { id: string; level: StructureInput['level']; holdsStock: boolean },
+  after: StructureInput,
+): Promise<void> {
+  if (before.holdsStock && !(after.level === 'SITE' && after.holdsStock)) {
+    await assertNoStock(tx, before.id);
+  }
+  if (before.level === after.level) return;
+  const children = await tx.location.count({ where: { parentId: before.id, deletedAt: null } });
+  if (children > 0) {
+    throw new AppError(
+      409,
+      'LOCATION_HAS_CHILDREN',
+      'The level cannot change while there are locations inside this one',
+    );
+  }
+  if (after.level === 'REGION' && (await locationRepo.hasAssets(before.id))) {
+    throw new AppError(
+      409,
+      'LOCATION_HAS_ASSETS',
+      'A region cannot hold assets. Move the assets first.',
+    );
+  }
+}
+
+/** Archiving through the edit form must not leave assets or stock behind. */
+async function assertCanArchive(tx: Prisma.TransactionClient, id: string): Promise<void> {
+  await assertNoActiveChildren(tx, id);
+  await assertNoStock(tx, id);
+  if (await locationRepo.hasAssets(id)) {
+    throw new AppError(
+      409,
+      'LOCATION_HAS_ASSETS',
+      'This location still has assets. Use Archive, which lets you move them first.',
+    );
+  }
 }
 
 export async function deleteLocation(id: string, userId: string) {
@@ -212,6 +289,8 @@ export async function deleteLocation(id: string, userId: string) {
   }
 
   await prisma.$transaction(async (tx) => {
+    await assertNoActiveChildren(tx, id);
+    await assertNoStock(tx, id);
     await locationRepo.softDelete(id, tx);
     await tx.auditLog.create({
       data: {
@@ -240,11 +319,15 @@ export async function getLocationTree() {
       name: row.name,
       code: row.code,
       type: row.type as LocationType,
+      level: row.level,
+      holdsStock: row.holds_stock,
       parentId: row.parent_id,
       isActive: row.is_active,
       address: row.address,
       city: row.city,
       province: row.province,
+      cityCode: row.city_code,
+      district: row.district,
       directAssetCount: row.direct_asset_count,
       // Filled by rollupSubtreeCounts() below — initialised to the direct
       // count so single-node (leaf) trees work without a separate pass.
@@ -333,6 +416,12 @@ export async function archiveLocation(
     return { location: existing, moved: 0, skipped: 0 };
   }
 
+  // Checked before any asset is moved.
+  await prisma.$transaction(async (tx) => {
+    await assertNoActiveChildren(tx, id);
+    await assertNoStock(tx, id);
+  });
+
   const directAssetIds = await locationRepo.findDirectAssetIds(id);
 
   // Has direct assets → caller must tell us where to put them. Subtree
@@ -416,8 +505,11 @@ export async function reactivateLocation(id: string, userId: string) {
   if (existing.isActive) {
     return existing;
   }
+  const structure: StructureInput = { ...existing, isActive: true };
+  assertStructure(structure, existing.parent);
 
   return prisma.$transaction(async (tx) => {
+    await assertOnlyStockSiteInDistrict(tx, structure, id);
     const next = await locationRepo.update(id, { isActive: true }, tx);
     await tx.auditLog.create({
       data: {

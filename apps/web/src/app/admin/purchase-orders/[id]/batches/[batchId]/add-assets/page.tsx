@@ -8,6 +8,7 @@ import Breadcrumb from "@/components/shared/breadcrumb";
 import { apiGet, apiPost } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { usePermission } from "@/hooks/use-permission";
+import AssetLocationFields from "@/components/shared/asset-location-fields";
 import BarcodeScanner from "@/components/barcode/barcode-scanner";
 import type { ProcurementBatchDetail } from "@/types/admin";
 
@@ -34,12 +35,6 @@ interface AssetRow {
   serialNumber: string;
 }
 
-interface LocationOption {
-  id: string;
-  name: string;
-  code: string;
-}
-
 export default function AddBatchAssetsPage() {
   const router = useRouter();
   const params = useParams<{ id: string; batchId: string }>();
@@ -51,14 +46,13 @@ export default function AddBatchAssetsPage() {
   const [batch, setBatch] = useState<ProcurementBatchDetail | null>(null);
   const [rows, setRows] = useState<AssetRow[]>([]);
   const [locationId, setLocationId] = useState("");
-  const [locations, setLocations] = useState<LocationOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [scannerIdx, setScannerIdx] = useState<number | null>(null);
 
-  // Load locations + batch in parallel. Batch detail carries items
+  // Batch detail carries items
   // (BatchItem.qtyReceived) and existing assets (productId), enough to
   // compute how many rows we still need to render per product.
   const fetchAll = useCallback(async () => {
@@ -66,12 +60,8 @@ export default function AddBatchAssetsPage() {
     setLoading(true);
     setError(null);
     try {
-      const [b, locs] = await Promise.all([
-        apiGet<ProcurementBatchDetail>(`/api/procurement-batches/${batchId}`),
-        apiGet<LocationOption[]>("/api/locations", { limit: 200 }),
-      ]);
+      const b = await apiGet<ProcurementBatchDetail>(`/api/procurement-batches/${batchId}`);
       setBatch(b);
-      setLocations(locs);
 
       // Default the location selector to the batch's defaultLocation
       // if present — most receipts go to a single warehouse. User can
@@ -324,27 +314,18 @@ export default function AddBatchAssetsPage() {
       {/* Location applies to every row in this submission. Single picker
           to keep the form short; per-row location overrides are out of
           scope for v1. */}
-      <fieldset className="rounded-lg border bg-card p-4">
+      <fieldset className="min-w-0 rounded-lg border bg-card p-4">
         <legend className="px-2 text-sm font-medium">Location</legend>
         <p className="mb-2 text-xs text-muted-foreground">
           Where these units physically live. Applied to every row below.
         </p>
-        <select
-          value={locationId}
-          onChange={(e) => setLocationId(e.target.value)}
-          className="w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
-        >
-          <option value="">— Select a location —</option>
-          {locations.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name} ({l.code})
-            </option>
-          ))}
-        </select>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <AssetLocationFields value={locationId} onChange={setLocationId} required />
+        </div>
       </fieldset>
 
       {/* Rows */}
-      <fieldset className="rounded-lg border bg-card p-4">
+      <fieldset className="min-w-0 rounded-lg border bg-card p-4">
         <legend className="px-2 text-sm font-medium">
           New asset rows ({rows.length})
         </legend>

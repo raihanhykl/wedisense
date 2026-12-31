@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { apiGetPaginated, apiPost } from "@/lib/api";
 import type { PaginationMeta } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { locationLabel } from "@/lib/location-tree";
 import { usePermission } from "@/hooks/use-permission";
 import type { MovementListItem } from "@/types/admin";
 import MovementFormDialog from "@/components/shared/movement-form-dialog";
@@ -288,11 +289,11 @@ export default function MovementsPage() {
               movements.map((movement) => {
                 const fromLabel =
                   movement.fromUser?.name ??
-                  movement.fromLocation?.name ??
+                  (movement.fromLocation && locationLabel(movement.fromLocation)) ??
                   "-";
                 const toLabel =
                   movement.toUser?.name ??
-                  movement.toLocation?.name ??
+                  (movement.toLocation && locationLabel(movement.toLocation)) ??
                   "-";
                 const isExpanded = expandedId === movement.id;
 

@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { prisma } from '../../lib/prisma.js';
+import { ASSET_LOCATION_WHERE } from '../locations/structure.js';
 import { generateBarcode, generateQrCode } from '../../lib/barcode.js';
 import * as repo from './repository.js';
 import { resolveInitialStatus } from './service.js';
@@ -275,7 +276,7 @@ export async function bulkImport(
       where: { id: { in: existingProductIds } },
     }),
     prisma.location.findMany({
-      where: { id: { in: locationIds }, deletedAt: null },
+      where: { id: { in: locationIds }, ...ASSET_LOCATION_WHERE },
     }),
     loadCategoryCodePathResolver(prisma),
   ]);
@@ -344,7 +345,7 @@ export async function bulkImport(
     }
 
     if (!locationSet.has(row.locationId)) {
-      failed.push({ rowIndex: row.rowIndex, field: 'locationId', message: `Location not found: ${row.locationId}`, value: row.locationId });
+      failed.push({ rowIndex: row.rowIndex, field: 'locationId', message: `Not a site or sub-area in use: ${row.locationId}`, value: row.locationId });
       continue;
     }
 

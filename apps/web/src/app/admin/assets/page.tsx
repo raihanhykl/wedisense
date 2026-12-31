@@ -9,9 +9,11 @@ import api from "@/lib/api";
 import type { PaginationMeta } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { cn } from "@/lib/utils";
+import { SelectField } from "@/components/ui/select-field";
+import { citiesWithSites, locationLabel } from "@/lib/location-tree";
 import { usePermission } from "@/hooks/use-permission";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useAssetCategories, useUsers, useProducts } from "@/hooks/use-reference-data";
+import { useAssetCategories, useLocationTree, useUsers, useProducts } from "@/hooks/use-reference-data";
 import { useSavedViews } from "@/hooks/use-saved-views";
 import type { AssetListItem, SavedView, AssetListViewConfig } from "@/types/admin";
 import PrintDialog from "@/components/shared/print-dialog";
@@ -288,6 +290,12 @@ export default function AssetsPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [locationFilter, setLocationFilter] = useState("");
+  const [cityFilter, setCityFilter] = useState("");
+  const { data: locationTree } = useLocationTree();
+  const cityOptions = useMemo(
+    () => [{ value: "", label: "All Cities" }, ...citiesWithSites(locationTree ?? [])],
+    [locationTree],
+  );
   // Category filter — seeded once from the URL (?categoryId=...) so the
   // Categories page can deep-link "view assets in this category". The other
   // filters stay in-memory by design; like `sort`, a link with params wins
@@ -397,12 +405,13 @@ export default function AssetsPage() {
       ...(search && { search }),
       ...(statusFilter && { statusFilter }),
       ...(locationFilter && { locationFilter }),
+      ...(cityFilter && { cityFilter }),
       ...(categoryFilter && { categoryFilter }),
       ...(assignedToFilter && { assignedToFilter }),
       ...(productFilter && { productFilter }),
       ...(sortField && { sortField, sortOrder }),
     }),
-    [search, statusFilter, locationFilter, categoryFilter, assignedToFilter, productFilter, sortField, sortOrder],
+    [search, statusFilter, locationFilter, cityFilter, categoryFilter, assignedToFilter, productFilter, sortField, sortOrder],
   );
 
   // Apply a view's config to the page state. Resets pagination so the
@@ -413,6 +422,7 @@ export default function AssetsPage() {
     setSearch(cfg.search ?? "");
     setStatusFilter(cfg.statusFilter ?? "");
     setLocationFilter(cfg.locationFilter ?? "");
+    setCityFilter(cfg.cityFilter ?? "");
     setCategoryFilter(cfg.categoryFilter ?? "");
     setAssignedToFilter(
       cfg.assignedToFilter && UUID_RE.test(cfg.assignedToFilter)
@@ -440,6 +450,7 @@ export default function AssetsPage() {
     setSearch("");
     setStatusFilter("");
     setLocationFilter("");
+    setCityFilter("");
     setCategoryFilter("");
     setAssignedToFilter("");
     setProductFilter("");
@@ -477,6 +488,7 @@ export default function AssetsPage() {
       if (search.trim()) params.search = search.trim();
       if (statusFilter) params.status = statusFilter;
       if (locationFilter) params.locationId = locationFilter;
+      if (cityFilter) params.cityCode = cityFilter;
       if (categoryFilter) params.categoryId = categoryFilter;
       if (poFilter) params.purchaseOrderId = poFilter;
       if (assignedToFilter) params.assignedToUserId = assignedToFilter;
@@ -497,7 +509,7 @@ export default function AssetsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, statusFilter, locationFilter, categoryFilter, poFilter, assignedToFilter, productFilter, sortField, sortOrder]);
+  }, [page, search, statusFilter, locationFilter, cityFilter, categoryFilter, poFilter, assignedToFilter, productFilter, sortField, sortOrder]);
 
   useEffect(() => {
     void fetchAssets();
@@ -577,6 +589,13 @@ export default function AssetsPage() {
   };
   const handleLocationChange = (value: string) => {
     setLocationFilter(value);
+    setPage(1);
+    setActiveViewId(null);
+  };
+  const handleCityChange = (value: string) => {
+    setCityFilter(value);
+    // The chosen location may be in another city.
+    setLocationFilter("");
     setPage(1);
     setActiveViewId(null);
   };
@@ -751,6 +770,7 @@ export default function AssetsPage() {
       if (search.trim()) params.search = search.trim();
       if (statusFilter) params.status = statusFilter;
       if (locationFilter) params.locationId = locationFilter;
+      if (cityFilter) params.cityCode = cityFilter;
       if (categoryFilter) params.categoryId = categoryFilter;
       if (poFilter) params.purchaseOrderId = poFilter;
       if (assignedToFilter) params.assignedToUserId = assignedToFilter;
@@ -886,7 +906,7 @@ export default function AssetsPage() {
         <select
           value={statusFilter}
           onChange={(e) => handleStatusChange(e.target.value)}
-          className="rounded-md border bg-background px-3 py-2 text-sm"
+          className="max-w-full rounded-md border bg-background px-3 py-2 text-sm md:max-w-xs"
           data-tour="status-filter"
         >
           <option value="">All Statuses</option>
@@ -896,10 +916,22 @@ export default function AssetsPage() {
             </option>
           ))}
         </select>
+        <SelectField
+          value={cityFilter}
+          onValueChange={handleCityChange}
+          options={cityOptions}
+          className="w-44"
+          aria-label="Filter by city"
+          data-tour="asset-filter-city"
+        />
         <LocationTreePicker
           value={locationFilter || null}
           onChange={(id) => handleLocationChange(id ?? "")}
+          cityCode={cityFilter || undefined}
           placeholder="All Locations"
+          clearLabel="All Locations"
+          className="w-56"
+          data-tour="location-tree-picker"
         />
         <CategoryTreePicker
           className="w-52"
@@ -913,7 +945,7 @@ export default function AssetsPage() {
         <select
           value={poFilter}
           onChange={(e) => handlePoChange(e.target.value)}
-          className="rounded-md border bg-background px-3 py-2 text-sm"
+          className="max-w-full rounded-md border bg-background px-3 py-2 text-sm md:max-w-xs"
           data-tour="po-filter"
           title="Filter by Purchase Order"
         >
@@ -928,7 +960,7 @@ export default function AssetsPage() {
         <select
           value={assignedToFilter}
           onChange={(e) => handleAssignedToChange(e.target.value)}
-          className="rounded-md border bg-background px-3 py-2 text-sm"
+          className="max-w-full rounded-md border bg-background px-3 py-2 text-sm md:max-w-xs"
           data-tour="asset-filter-assignee"
           title="Filter by Assigned User"
         >
@@ -944,7 +976,7 @@ export default function AssetsPage() {
         <select
           value={productFilter}
           onChange={(e) => handleProductFilterChange(e.target.value)}
-          className="rounded-md border bg-background px-3 py-2 text-sm"
+          className="max-w-full rounded-md border bg-background px-3 py-2 text-sm md:max-w-xs"
           data-tour="asset-filter-product"
           title="Filter by Product"
         >
@@ -1039,7 +1071,7 @@ export default function AssetsPage() {
                 <dl className="space-y-1 text-xs">
                   <div className="flex justify-between gap-2">
                     <dt className="text-muted-foreground">Location</dt>
-                    <dd className="truncate text-right">{asset.location.name}</dd>
+                    <dd className="truncate text-right">{locationLabel(asset.location)}</dd>
                   </div>
                   {asset.product?.category?.name && (
                     <div className="flex justify-between gap-2">
@@ -1318,7 +1350,14 @@ export default function AssetsPage() {
                   )}
                   {visibleColumns.location && (
                     <td className="px-4 py-3 text-muted-foreground">
-                      {asset.location.name}
+                      {asset.location.level === "AREA" && asset.location.parent ? (
+                        <>
+                          {asset.location.parent.name}
+                          <div className="text-xs">{asset.location.name}</div>
+                        </>
+                      ) : (
+                        asset.location.name
+                      )}
                     </td>
                   )}
                   {visibleColumns.assignedTo && (

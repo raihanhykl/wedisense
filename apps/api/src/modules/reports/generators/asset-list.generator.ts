@@ -1,5 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../lib/prisma.js';
+import { findDescendantIds } from '../../locations/repository.js';
+import { inCity, locationRefSelect, siteAndArea } from '../../locations/structure.js';
 import { createWorkbook, writeRowsToWorksheet } from '../../../lib/excel.js';
 import { createReportPdf } from '../../../lib/report-pdf.js';
 import type { ReportParameters } from '../types.js';
@@ -12,6 +14,7 @@ const EXCEL_COLUMNS = [
   { header: 'Condition', key: 'condition', width: 14 },
   { header: 'Category', key: 'category', width: 20 },
   { header: 'Location', key: 'location', width: 25 },
+  { header: 'Sub-area', key: 'subArea', width: 22 },
   { header: 'Assigned To', key: 'assignedTo', width: 25 },
   { header: 'Purchase Date', key: 'purchaseDate', width: 18 },
   { header: 'Purchase Price', key: 'purchasePrice', width: 22 },
@@ -56,7 +59,7 @@ export async function generateAssetListReport(
   }
   // Single explicit filter the caller chose
   if (parameters['locationId']) {
-    where.locationId = parameters['locationId'] as string;
+    where.locationId = { in: await findDescendantIds(parameters['locationId'] as string) };
   }
   // RBAC scope — caller (router) must inject this for location-scoped users.
   // When both are present, intersect by giving precedence to the explicit filter
@@ -64,11 +67,14 @@ export async function generateAssetListReport(
   const scope = parameters['locationIds'] as string[] | undefined;
   if (scope && scope.length > 0) {
     if (parameters['locationId']) {
-      const requested = parameters['locationId'] as string;
-      where.locationId = scope.includes(requested) ? requested : { in: [] };
+      const requested = await findDescendantIds(parameters['locationId'] as string);
+      where.locationId = { in: requested.filter((id) => scope.includes(id)) };
     } else {
       where.locationId = { in: scope };
     }
+  }
+  if (parameters['cityCode']) {
+    where.location = inCity(parameters['cityCode'] as string);
   }
   if (parameters['categoryId']) {
     where.product = { categoryId: parameters['categoryId'] as string };
@@ -107,7 +113,7 @@ export async function generateAssetListReport(
     take: MAX_EXPORT_ROWS + 1,
     include: {
       product: { include: { category: { select: { id: true, name: true } } } },
-      location: { select: { id: true, name: true } },
+      location: { select: locationRefSelect },
       assignedTo: { select: { id: true, name: true } },
     },
   });
@@ -133,7 +139,7 @@ export async function generateAssetListReport(
       status: a.status,
       condition: a.condition,
       category: a.product.category.name,
-      location: a.location.name,
+      location: Object.values(siteAndArea(a.location)).filter(Boolean).join(' › '),
       assignedTo: a.assignedTo?.name ?? '',
       purchaseDate: a.purchaseDate ? a.purchaseDate.toISOString().split('T')[0] : '',
       purchasePrice: a.purchasePrice ? idrPdf.format(Number(a.purchasePrice)) : '',
@@ -160,7 +166,8 @@ export async function generateAssetListReport(
     status: a.status,
     condition: a.condition,
     category: a.product.category.name,
-    location: a.location.name,
+    location: siteAndArea(a.location).site,
+    subArea: siteAndArea(a.location).area,
     assignedTo: a.assignedTo?.name ?? '',
     purchaseDate: a.purchaseDate ?? null,
     purchasePrice: a.purchasePrice != null ? Number(a.purchasePrice) : null,

@@ -133,6 +133,8 @@ cat github_deploy
    cd /var/www/wedisense-staging/apps/api
    pnpm exec tsx --env-file=.env prisma/seed.ts
    ```
+   Database yang sudah berisi lokasi lama: jalankan `scripts/normalize-locations.ts`
+   sekali, lihat [struktur-lokasi-selesai.md](phases/struktur-lokasi-selesai.md) §3.
 7. **Proses PM2**: deploy pertama menjalankan `pm2 startOrReload` lalu `pm2 save`.
    PERINGATAN: jangan `pm2 delete all` — VPS dipakai project lain.
    `startOrReload` hanya menyentuh dua proses milik environment yang sedang

@@ -89,6 +89,7 @@ export const assetListFilterSchema = z.object({
   condition: z.enum(['NEW', 'GOOD', 'FAIR', 'POOR', 'DAMAGED']).optional(),
   categoryId: z.string().uuid().optional(),
   locationId: z.string().uuid().optional(),
+  cityCode: z.string().optional(),
   assignedToUserId: z.string().uuid().optional(),
   // Filter by product — shows all assets of a specific product entry.
   productId: z.string().uuid().optional(),

@@ -6,7 +6,8 @@ import { Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { apiPost, apiPut } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
-import { useLocations, useUsers, formatUserOption } from "@/hooks/use-reference-data";
+import LocationTreePicker, { ASSET_LEVELS } from "@/components/shared/location-tree-picker";
+import { useUsers, formatUserOption } from "@/hooks/use-reference-data";
 import {
   HANDOVER_TYPE_DESCRIPTIONS,
   HANDOVER_TYPE_LABELS,
@@ -36,7 +37,6 @@ function todayIso(): string {
 export default function HandoverFormFields({ existing }: HandoverFormFieldsProps) {
   const router = useRouter();
   const { data: users = [], isLoading: usersLoading } = useUsers();
-  const { data: locations = [] } = useLocations();
 
   const [handoverType, setHandoverType] = useState<HandoverType>(
     existing?.handoverType ?? "COMPANY_TO_EMPLOYEE",
@@ -247,13 +247,11 @@ export default function HandoverFormFields({ existing }: HandoverFormFieldsProps
               label="From location"
               value={fromLocationId}
               onChange={setFromLocationId}
-              locations={locations}
             />
             <LocationSelect
               label="To location"
               value={toLocationId}
               onChange={setToLocationId}
-              locations={locations}
             />
           </div>
         )}
@@ -356,28 +354,22 @@ function LocationSelect({
   label,
   value,
   onChange,
-  locations,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  locations: Array<{ id: string; name: string }>;
 }) {
   return (
-    <div>
+    <div className="min-w-0">
       <Label>{label}</Label>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:border-primary"
-      >
-        <option value="">— none —</option>
-        {locations.map((location) => (
-          <option key={location.id} value={location.id}>
-            {location.name}
-          </option>
-        ))}
-      </select>
+      <LocationTreePicker
+        value={value || null}
+        onChange={(id) => onChange(id ?? "")}
+        levels={ASSET_LEVELS}
+        placeholder="— none —"
+        clearLabel="— none —"
+        aria-label={label}
+      />
     </div>
   );
 }

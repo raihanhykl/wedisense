@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../lib/prisma.js';
+import { findDescendantIds } from '../../locations/repository.js';
 import { createWorkbook, writeRowsToWorksheet } from '../../../lib/excel.js';
 import { createReportPdf } from '../../../lib/report-pdf.js';
 import type { ReportParameters } from '../types.js';
@@ -49,7 +50,7 @@ export async function generateDepreciationReport(
   };
 
   if (parameters['locationId']) {
-    where.locationId = parameters['locationId'] as string;
+    where.locationId = { in: await findDescendantIds(parameters['locationId'] as string) };
   }
   if (parameters['categoryId']) {
     where.product = { categoryId: parameters['categoryId'] as string };

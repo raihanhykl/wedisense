@@ -23,7 +23,8 @@ export interface SmsShowroom {
   id: string;
   code: string;
   name: string;
-  type: string;
+  city: string | null;
+  district: string | null;
   permissions: string[];
 }
 
@@ -140,7 +141,11 @@ export function ShowroomSwitcher() {
         <SelectField
           value={showroom.id}
           onValueChange={selectShowroom}
-          options={showrooms.map((s) => ({ value: s.id, label: s.name }))}
+          options={showrooms.map((s) => ({
+            value: s.id,
+            label: s.name,
+            hint: [s.district, s.city].filter(Boolean).join(", "),
+          }))}
           aria-label="Active showroom"
           data-tour="sms-showroom-switcher"
           className="max-w-xs font-medium"

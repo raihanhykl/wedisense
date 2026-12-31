@@ -20,6 +20,7 @@ import { AppError } from '../../middleware/error-handler.js';
 import { validateUploadedFile } from '../../lib/upload-validator.js';
 import { buildLocationImportTemplate } from './import-excel.js';
 import { importLocations } from './import-service.js';
+import { listAllDistricts } from '../regions/service.js';
 
 const router: RouterType = Router();
 
@@ -38,7 +39,7 @@ const memoryUpload = multer({
 router.get(
   '/template',
   asyncHandler(async (_req, res) => {
-    const buf = await buildLocationImportTemplate();
+    const buf = await buildLocationImportTemplate(await listAllDistricts());
     res.setHeader(
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

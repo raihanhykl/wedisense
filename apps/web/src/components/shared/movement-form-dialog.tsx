@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import AssetLocationFields from "@/components/shared/asset-location-fields";
 import { apiGet, apiGetPaginated, apiPost } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { getApiErrorMessage } from "@/lib/error";
@@ -36,11 +37,6 @@ interface AssetOption {
 }
 
 interface UserOption {
-  id: string;
-  name: string;
-}
-
-interface LocationOption {
   id: string;
   name: string;
 }
@@ -215,7 +211,6 @@ export default function MovementFormDialog({
 }: MovementFormDialogProps) {
   const [assets, setAssets] = useState<AssetOption[]>([]);
   const [users, setUsers] = useState<UserOption[]>([]);
-  const [locations, setLocations] = useState<LocationOption[]>([]);
   const [handoverForms, setHandoverForms] = useState<HandoverFormListItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -242,15 +237,13 @@ export default function MovementFormDialog({
 
   const fetchOptions = useCallback(async () => {
     try {
-      const [assetData, userData, locationData] = await Promise.all([
+      const [assetData, userData] = await Promise.all([
         apiGet<AssetOption[]>("/api/assets"),
         // Unpaginated feed — the list endpoint would only return page 1.
         apiGet<UserOption[]>("/api/users/options"),
-        apiGet<LocationOption[]>("/api/locations"),
       ]);
       setAssets(assetData);
       setUsers(userData);
-      setLocations(locationData);
     } catch {
       // silently handle
     }
@@ -356,11 +349,6 @@ export default function MovementFormDialog({
   const userOptions = useMemo(
     () => users.map((u) => ({ id: u.id, display: u.name })),
     [users],
-  );
-
-  const locationOptions = useMemo(
-    () => locations.map((l) => ({ id: l.id, display: l.name })),
-    [locations],
   );
 
   if (!open) return null;
@@ -487,14 +475,10 @@ export default function MovementFormDialog({
               control={control}
               name="toLocationId"
               render={({ field }) => (
-                <SearchableSelect
+                <AssetLocationFields
                   label="To Location"
-                  options={locationOptions}
                   value={field.value ?? ""}
-                  onChange={(val) => {
-                    field.onChange(val);
-                    setValue("toLocationId", val);
-                  }}
+                  onChange={field.onChange}
                   error={errors.toLocationId?.message}
                 />
               )}

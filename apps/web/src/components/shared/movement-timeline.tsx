@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { locationLabel } from "@/lib/location-tree";
 import HandoverFormBadge from "@/components/handover/handover-form-badge";
 import type { MovementHandoverFormRef } from "@/types/admin";
 
@@ -127,8 +128,8 @@ function userLabel(
 export function describeMovement(m: MovementTimelineItem): string {
   const from = m.fromUser?.name;
   const to = m.toUser?.name;
-  const fromLoc = m.fromLocation?.name;
-  const toLoc = m.toLocation?.name;
+  const fromLoc = m.fromLocation && locationLabel(m.fromLocation);
+  const toLoc = m.toLocation && locationLabel(m.toLocation);
   const due = formatDate(m.expectedReturnDate);
   const returned = formatDate(m.actualReturnDate);
 
@@ -282,8 +283,8 @@ export default function MovementTimeline({
                   {touchesLocation && (
                     <TransitionRow
                       label="Location"
-                      from={movement.fromLocation?.name ?? "-"}
-                      to={movement.toLocation?.name ?? "-"}
+                      from={movement.fromLocation ? locationLabel(movement.fromLocation) : "-"}
+                      to={movement.toLocation ? locationLabel(movement.toLocation) : "-"}
                     />
                   )}
                 </div>

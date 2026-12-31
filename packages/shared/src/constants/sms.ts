@@ -92,12 +92,6 @@ export const SMS_ROLE_PRESETS: ReadonlyArray<{
   },
 ];
 
-/**
- * Location types that can hold motorcycle stock. Branches are included
- * because some branches sell directly without a separate showroom node.
- */
-export const SMS_STOCK_LOCATION_TYPES = ['SHOWROOM', 'BRANCH'] as const;
-
 /** Header carrying the client-generated key that makes a mutation exactly-once. */
 export const SMS_IDEMPOTENCY_HEADER = 'idempotency-key';
 

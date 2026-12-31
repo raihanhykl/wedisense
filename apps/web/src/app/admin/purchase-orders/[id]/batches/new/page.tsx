@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import Breadcrumb from "@/components/shared/breadcrumb";
 import CategoryTreePicker from "@/components/shared/category-tree-picker";
+import LocationTreePicker, { ASSET_LEVELS } from "@/components/shared/location-tree-picker";
 import { apiGet, apiPost } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { usePermission } from "@/hooks/use-permission";
@@ -47,12 +48,6 @@ function computeLineTotal(line: ReceiptLine): number {
   return untaxed + untaxed * (tax / 100);
 }
 
-interface LocationOption {
-  id: string;
-  name: string;
-  code: string;
-}
-
 interface CategoryOption {
   id: string;
   name: string;
@@ -81,7 +76,6 @@ export default function NewBatchPage() {
   const [notes, setNotes] = useState("");
   const [defaultLocationId, setDefaultLocationId] = useState("");
   const [defaultCategoryId, setDefaultCategoryId] = useState("");
-  const [locations, setLocations] = useState<LocationOption[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
 
   const [submitting, setSubmitting] = useState(false);
@@ -136,19 +130,13 @@ export default function NewBatchPage() {
     void fetchPoContext();
   }, [fetchPoContext]);
 
-  // Load location + category options for the optional defaults.
+  // Load category options for the optional default.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const [locs, cats] = await Promise.all([
-          apiGet<LocationOption[]>("/api/locations", { limit: 200 }),
-          apiGet<CategoryOption[]>("/api/asset-categories", { limit: 100 }),
-        ]);
-        if (!cancelled) {
-          setLocations(locs);
-          setCategories(cats);
-        }
+        const cats = await apiGet<CategoryOption[]>("/api/asset-categories", { limit: 100 });
+        if (!cancelled) setCategories(cats);
       } catch {
         /* optional */
       }
@@ -287,7 +275,7 @@ export default function NewBatchPage() {
       </div>
 
       {/* Parent PO — read-only context per spec §3.1 / §3.3 */}
-      <fieldset className="rounded-lg border bg-card p-4">
+      <fieldset className="min-w-0 rounded-lg border bg-card p-4">
         <legend className="px-2 text-sm font-medium">Parent Purchase Order</legend>
         <div className="grid gap-3 md:grid-cols-3 text-sm">
           <div>
@@ -318,7 +306,7 @@ export default function NewBatchPage() {
       </fieldset>
 
       {/* Batch metadata */}
-      <fieldset className="rounded-lg border bg-card p-4">
+      <fieldset className="min-w-0 rounded-lg border bg-card p-4">
         <legend className="px-2 text-sm font-medium">Batch details</legend>
         <div className="grid gap-3 md:grid-cols-2">
           <div className="md:col-span-2">
@@ -365,7 +353,7 @@ export default function NewBatchPage() {
       </fieldset>
 
       {/* Receipts grid per PO line */}
-      <fieldset className="rounded-lg border bg-card p-4">
+      <fieldset className="min-w-0 rounded-lg border bg-card p-4">
         <legend className="px-2 text-sm font-medium">Items received</legend>
         <p className="mb-3 text-xs text-muted-foreground">
           Enter how many units of each PO line this batch receives. Leave 0
@@ -460,7 +448,7 @@ export default function NewBatchPage() {
       </fieldset>
 
       {/* Defaults */}
-      <fieldset className="rounded-lg border bg-card p-4">
+      <fieldset className="min-w-0 rounded-lg border bg-card p-4">
         <legend className="px-2 text-sm font-medium">Defaults for assets</legend>
         <p className="mb-2 text-xs text-muted-foreground">
           Pre-fills these on every asset imported into this batch. Each row in
@@ -469,18 +457,15 @@ export default function NewBatchPage() {
         <div className="grid gap-3 md:grid-cols-2">
           <div>
             <label className="block text-sm font-medium">Default location</label>
-            <select
-              value={defaultLocationId}
-              onChange={(e) => setDefaultLocationId(e.target.value)}
-              className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
-            >
-              <option value="">— No default —</option>
-              {locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.code} · {l.name}
-                </option>
-              ))}
-            </select>
+            <LocationTreePicker
+              className="mt-1"
+              value={defaultLocationId || null}
+              onChange={(id) => setDefaultLocationId(id ?? "")}
+              levels={ASSET_LEVELS}
+              placeholder="— No default —"
+              clearLabel="— No default —"
+              aria-label="Default location"
+            />
           </div>
           <div>
             <label className="block text-sm font-medium">Default category</label>
@@ -498,7 +483,7 @@ export default function NewBatchPage() {
       </fieldset>
 
       {/* Notes */}
-      <fieldset className="rounded-lg border bg-card p-4">
+      <fieldset className="min-w-0 rounded-lg border bg-card p-4">
         <legend className="px-2 text-sm font-medium">Notes</legend>
         <textarea
           value={notes}

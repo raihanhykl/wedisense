@@ -1,5 +1,6 @@
 import { prisma } from '../../lib/prisma.js';
 import type { Prisma } from '@prisma/client';
+import { locationRefSelect } from '../locations/structure.js';
 import type { PrismaTransactionClient } from './types.js';
 
 // ── Include presets ──────────────────────────────────────────────────
@@ -18,7 +19,7 @@ const listInclude = {
       category: { select: { id: true, name: true } },
     },
   },
-  location: { select: { id: true, name: true, code: true } },
+  location: { select: locationRefSelect },
   assignedTo: { select: { id: true, name: true, email: true } },
   // Phase 17 v2 — surface the originating PO inline so the asset list
   // can render a "PO" column + power the PO filter dropdown without
@@ -40,7 +41,7 @@ const listInclude = {
 
 const detailInclude = {
   product: { select: { id: true, name: true, brand: true, model: true, eanCode: true, category: { select: { id: true, name: true, code: true } } } },
-  location: { select: { id: true, name: true, code: true, type: true } },
+  location: { select: { ...locationRefSelect, type: true } },
   assignedTo: { select: { id: true, name: true, email: true, employeeId: true } },
   createdBy: { select: { id: true, name: true, email: true } },
   // Phase 17 v2 — Vendor relation, replaces the free-text vendorLegacy.
@@ -79,8 +80,8 @@ const detailInclude = {
       notes: true,
       createdAt: true,
       performedBy: { select: { id: true, name: true } },
-      toLocation: { select: { id: true, name: true } },
-      fromLocation: { select: { id: true, name: true } },
+      toLocation: { select: locationRefSelect },
+      fromLocation: { select: locationRefSelect },
       toUser: { select: { id: true, name: true } },
       fromUser: { select: { id: true, name: true } },
     },
@@ -171,8 +172,8 @@ export function findMovements(args: {
       // employeeId disambiguates same-name employees in the history view.
       fromUser: { select: { id: true, name: true, employeeId: true } },
       toUser: { select: { id: true, name: true, employeeId: true } },
-      fromLocation: { select: { id: true, name: true, code: true } },
-      toLocation: { select: { id: true, name: true, code: true } },
+      fromLocation: { select: locationRefSelect },
+      toLocation: { select: locationRefSelect },
       // The signed handover form behind each movement. This endpoint — not
       // the movements module's list — is what the asset detail page renders,
       // so the paper trail has to be included here too or the asset history

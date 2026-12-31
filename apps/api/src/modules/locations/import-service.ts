@@ -1,31 +1,20 @@
-import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/error-handler.js';
-import * as locationRepo from './repository.js';
 import {
   parseLocationImportSheet,
   type ImportParseError,
+  type LocationImportRow,
 } from './import-excel.js';
+import { createLocation } from './service.js';
 
 /**
- * Bulk-import Locations from an .xlsx buffer. Snipe-IT two-pass pattern:
+ * Bulk-import locations from an .xlsx buffer. Rows are created one by one
+ * through `createLocation`, so an import obeys the same rules as the form,
+ * and parents come before the locations inside them whatever the sheet's
+ * order. A row that fails does not stop the others; a code that already
+ * exists is skipped, so the same sheet can be uploaded again.
  *
- *   Pass 1 — Validate + insert ALL rows without parent. We use the row's
- *            code as the stable identity key. Rows whose code already exists
- *            in the DB are reported as `skipped` (idempotent re-runs).
- *   Pass 2 — For each row that referenced a parent_code, look up the parent
- *            (newly inserted OR existing) and update the child's parentId.
- *            Cycle detection isn't needed here because pass-1 inserts every
- *            node as a root; the only way to form a cycle would be a row
- *            that points its parent_code at one of its own descendants in
- *            the same sheet — caught at pass-2 by the cyclic-parent guard
- *            we already have in the service.
- *
- * Sync-only by design — sheets for an internal AMS rarely exceed a few
- * hundred rows. The whole flow holds the request open.
- *
- * Cap: 500 rows per sheet. Larger drops are typically a sign the data needs
- * curation anyway.
+ * Sync by design: 500 rows per sheet at most.
  */
 
 const MAX_ROWS = 500;
@@ -68,8 +57,6 @@ export async function importLocations(
     );
   }
 
-  // Pre-flight: which codes already exist in the DB?  This is a single
-  // batched query — we'll either skip or re-use them in pass 2.
   const codes = rows.map((r) => r.code);
   const existing = await prisma.location.findMany({
     where: { code: { in: codes }, deletedAt: null },
@@ -84,16 +71,10 @@ export async function importLocations(
     parseErrors: [],
   };
 
-  // Map from code → id for parents we'll need in pass 2. Seeded with
-  // existing-in-DB locations so a row referencing an already-installed
-  // parent works without inserting it first.
   const codeToId = new Map<string, string>(existingByCode);
+  const findDistrict = await loadDistrictFinder(rows);
 
-  // ── Pass 1: insert all rows as root ──────────────────────────────────
-  // We do this row-by-row (rather than one big batch) so a single failure
-  // doesn't abort the whole import. Per-row try/catch + result push mirrors
-  // the bulkMoveAssets contract from the assets module.
-  for (const row of rows) {
+  for (const row of parentsFirst(rows)) {
     if (existingByCode.has(row.code)) {
       result.skipped.push({
         rowIndex: row.rowIndex,
@@ -104,31 +85,28 @@ export async function importLocations(
     }
 
     try {
-      const created = await prisma.$transaction(async (tx) => {
-        const inserted = await locationRepo.create(
-          {
-            name: row.name,
-            code: row.code,
-            type: row.type,
-            address: row.address,
-            city: row.city,
-            province: row.province,
-            isActive: row.isActive,
-            // Pass-2 wires parents. Insert as root for now.
-          },
-          tx,
+      const parentId = row.parentCode ? codeToId.get(row.parentCode) : undefined;
+      if (row.parentCode && !parentId) {
+        throw new AppError(
+          400,
+          'PARENT_NOT_FOUND',
+          `Parent code "${row.parentCode}" was not found, or could not be created`,
         );
-        await tx.auditLog.create({
-          data: {
-            userId,
-            action: 'CREATE',
-            resourceType: 'Location',
-            resourceId: inserted.id,
-            newValues: { ...inserted, importedFromSheet: true } as unknown as Prisma.InputJsonValue,
-          },
-        });
-        return inserted;
-      });
+      }
+      const created = await createLocation(
+        {
+          name: row.name,
+          code: row.code,
+          level: row.level,
+          type: row.type,
+          parentId,
+          address: row.address,
+          districtCode: row.level === 'SITE' ? findDistrict(row) : null,
+          holdsStock: row.holdsStock,
+          isActive: row.isActive,
+        },
+        userId,
+      );
       codeToId.set(created.code, created.id);
       result.created.push({
         rowIndex: row.rowIndex,
@@ -140,73 +118,70 @@ export async function importLocations(
       result.failed.push({
         rowIndex: row.rowIndex,
         code: row.code,
-        reason: err instanceof Error ? err.message : 'Unknown error',
-      });
-    }
-  }
-
-  // ── Pass 2: wire parent_code references ──────────────────────────────
-  // Only rows that named a parent need a touch here. We look up the parent
-  // in our codeToId map (which holds both freshly-inserted and pre-existing
-  // locations). Rows whose parent_code didn't resolve get a soft failure —
-  // the location was inserted in pass 1, just without a parent.
-  const pass2Targets = rows.filter(
-    (r) => r.parentCode && codeToId.has(r.code), // skipped rows have no id to wire
-  );
-
-  for (const row of pass2Targets) {
-    const parentId = codeToId.get(row.parentCode!);
-    const childId = codeToId.get(row.code);
-    if (!parentId) {
-      result.failed.push({
-        rowIndex: row.rowIndex,
-        code: row.code,
-        reason: `Parent code "${row.parentCode}" not found in this sheet or in the existing locations.`,
-      });
-      continue;
-    }
-    if (!childId) continue;
-    if (parentId === childId) {
-      result.failed.push({
-        rowIndex: row.rowIndex,
-        code: row.code,
-        reason: 'Parent code refers to the same row — cannot self-parent.',
-      });
-      continue;
-    }
-
-    try {
-      await prisma.$transaction(async (tx) => {
-        await locationRepo.update(
-          childId,
-          { parent: { connect: { id: parentId } } },
-          tx,
-        );
-        await tx.auditLog.create({
-          data: {
-            userId,
-            action: 'UPDATE',
-            resourceType: 'Location',
-            resourceId: childId,
-            oldValues: { parentId: null } as unknown as Prisma.InputJsonValue,
-            newValues: {
-              parentId,
-              importedParentLink: true,
-            } as unknown as Prisma.InputJsonValue,
-          },
-        });
-      });
-    } catch (err) {
-      result.failed.push({
-        rowIndex: row.rowIndex,
-        code: row.code,
-        reason:
-          err instanceof Error
-            ? `Could not link parent: ${err.message}`
-            : 'Could not link parent',
+        reason: err instanceof AppError ? err.message : 'Could not be saved',
       });
     }
   }
 
   return result;
+}
+
+/** Rows ordered so that a parent in the sheet precedes what is inside it. */
+function parentsFirst(rows: LocationImportRow[]): LocationImportRow[] {
+  const byCode = new Map(rows.map((r) => [r.code, r]));
+  const ordered = new Set<LocationImportRow>();
+  const visit = (row: LocationImportRow, path: Set<string>) => {
+    if (ordered.has(row) || path.has(row.code)) return;
+    const parent = row.parentCode ? byCode.get(row.parentCode) : undefined;
+    if (parent) visit(parent, path.add(row.code));
+    ordered.add(row);
+  };
+  rows.forEach((row) => visit(row, new Set()));
+  return [...ordered];
+}
+
+/** "Kota Adm. Jakarta Selatan", "Medan Satria" → comparable text. */
+function normalise(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function withoutKind(city: string): string {
+  return city.replace(/^(kota administrasi|kabupaten administrasi|kota|kabupaten|kab\.?)\s+/i, '');
+}
+
+/** Finds a district by the city and district names typed in the sheet. */
+async function loadDistrictFinder(rows: LocationImportRow[]) {
+  const cities = rows.some((r) => r.level === 'SITE')
+    ? await prisma.city.findMany({
+        select: { name: true, districts: { select: { code: true, name: true } } },
+      })
+    : [];
+
+  return (row: LocationImportRow): string => {
+    const typed = row.city ?? '';
+    const exact = cities.filter((c) => normalise(c.name) === normalise(typed));
+    const matches = exact.length
+      ? exact
+      : cities.filter((c) => normalise(withoutKind(c.name)) === normalise(withoutKind(typed)));
+    if (matches.length === 0) {
+      throw new AppError(400, 'CITY_NOT_FOUND', `City "${typed}" is not in the Districts sheet`);
+    }
+    if (matches.length > 1) {
+      throw new AppError(
+        400,
+        'CITY_AMBIGUOUS',
+        `City "${typed}" can be ${matches.map((c) => c.name).join(' or ')}. Write the full name.`,
+      );
+    }
+    const city = matches[0]!;
+    const district = city.districts.find((d) => normalise(d.name) === normalise(row.district ?? ''));
+    if (!district) {
+      throw new AppError(
+        400,
+        'DISTRICT_NOT_FOUND',
+        `District "${row.district ?? ''}" is not in ${city.name}`,
+      );
+    }
+    return district.code;
+  };
 }

@@ -14,9 +14,43 @@
  * Invoked via the `seed.ts` orchestrator — not standalone.
  */
 
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
+import { seedRegions } from '../src/modules/regions/seed';
 import { SMS_PERMISSION_LIST, SMS_PERMISSION_PREFIX, SMS_ROLE_PRESETS } from '@wedisense/shared';
+
+const SEED_LOCATIONS = [
+  {
+    code: 'PI-JKT',
+    name: 'Pondok Indah, Jakarta Selatan',
+    level: 'SITE',
+    type: 'HEAD_OFFICE',
+    address: 'Jl. Sultan Iskandar Muda No 30 A-C',
+    districtCode: '31.74.05', // Kebayoran Lama
+    city: 'Kota Administrasi Jakarta Selatan',
+    province: 'Daerah Khusus Ibukota Jakarta',
+    holdsStock: true,
+  },
+  { code: 'PI-HO-L1', name: 'Head Office Lantai 1', level: 'AREA', type: 'HEAD_OFFICE', parentCode: 'PI-JKT' },
+  { code: 'PI-HO-L2', name: 'Head Office Lantai 2', level: 'AREA', type: 'HEAD_OFFICE', parentCode: 'PI-JKT' },
+  { code: 'PI-HO-L3', name: 'Head Office Lantai 3', level: 'AREA', type: 'HEAD_OFFICE', parentCode: 'PI-JKT' },
+  { code: 'PI-HO-L4', name: 'Head Office Lantai 4', level: 'AREA', type: 'HEAD_OFFICE', parentCode: 'PI-JKT' },
+  { code: 'PI-SR', name: 'Showroom Jakarta', level: 'AREA', type: 'SHOWROOM', parentCode: 'PI-JKT' },
+  { code: 'PI-SC', name: 'Service Center Jakarta', level: 'AREA', type: 'SERVICE_CENTER', parentCode: 'PI-JKT' },
+  {
+    code: 'GB-BDG',
+    name: 'Gadobangkong, Bandung',
+    level: 'SITE',
+    type: 'BRANCH',
+    address: 'Jl. Gadobangkong',
+    districtCode: '32.17.06', // Ngamprah
+    city: 'Kabupaten Bandung Barat',
+    province: 'Jawa Barat',
+    holdsStock: true,
+  },
+  { code: 'GB-SR', name: 'Showroom Bandung', level: 'AREA', type: 'SHOWROOM', parentCode: 'GB-BDG' },
+  { code: 'GB-SC', name: 'Service Center Bandung', level: 'AREA', type: 'SERVICE_CENTER', parentCode: 'GB-BDG' },
+] satisfies Array<Omit<Prisma.LocationUncheckedCreateInput, 'parentId'> & { parentCode?: string }>;
 
 export interface SystemSeedResult {
   permissions: Record<string, string>;
@@ -314,96 +348,21 @@ export async function seedSystem(prisma: PrismaClient): Promise<SystemSeedResult
   }
   console.log(`  ✓ ${Object.keys(roles).length} roles + permission matrix`);
 
-  // ─── 4. Locations ────────────────────────────────────────────────────────
+  // ─── 4. Regions and locations ────────────────────────────────────────────
+  console.log('Loading provinces, cities and districts...');
+  await seedRegions(prisma);
+
+  // Starting points for a new database only. An existing location is left
+  // alone: what the owner changed on the Locations screen wins over this file.
   console.log('Creating locations...');
-
-  const locPI = await prisma.location.upsert({
-    where: { code: 'PI-JKT' },
-    update: {
-      name: 'Pondok Indah, Jakarta Selatan',
-      address: 'Jl. Sultan Iskandar Muda No 30 A-C',
-      city: 'Jakarta Selatan',
-      province: 'DKI Jakarta',
-    },
-    create: {
-      id: crypto.randomUUID(),
-      name: 'Pondok Indah, Jakarta Selatan',
-      code: 'PI-JKT',
-      address: 'Jl. Sultan Iskandar Muda No 30 A-C',
-      city: 'Jakarta Selatan',
-      province: 'DKI Jakarta',
-      type: 'HEAD_OFFICE',
-    },
-  });
-
-  const locPIChildren = [
-    { name: 'Head Office Lantai 1', code: 'PI-HO-L1', type: 'HEAD_OFFICE' as const },
-    { name: 'Head Office Lantai 2', code: 'PI-HO-L2', type: 'HEAD_OFFICE' as const },
-    { name: 'Head Office Lantai 3', code: 'PI-HO-L3', type: 'HEAD_OFFICE' as const },
-    { name: 'Head Office Lantai 4', code: 'PI-HO-L4', type: 'HEAD_OFFICE' as const },
-    { name: 'Showroom Jakarta', code: 'PI-SR', type: 'SHOWROOM' as const },
-    { name: 'Service Center Jakarta', code: 'PI-SC', type: 'SERVICE_CENTER' as const },
-  ];
-
-  const locationMap: Record<string, string> = { 'PI-JKT': locPI.id };
-
-  for (const child of locPIChildren) {
-    const loc = await prisma.location.upsert({
-      where: { code: child.code },
-      update: { name: child.name, parentId: locPI.id },
-      create: {
-        id: crypto.randomUUID(),
-        name: child.name,
-        code: child.code,
-        type: child.type,
-        parentId: locPI.id,
-        city: 'Jakarta Selatan',
-        province: 'DKI Jakarta',
-      },
+  const locationMap: Record<string, string> = {};
+  for (const { parentCode, ...location } of SEED_LOCATIONS) {
+    const row = await prisma.location.upsert({
+      where: { code: location.code },
+      update: {},
+      create: { ...location, parentId: parentCode ? locationMap[parentCode]! : null },
     });
-    locationMap[child.code] = loc.id;
-  }
-
-  const locGB = await prisma.location.upsert({
-    where: { code: 'GB-BDG' },
-    update: {
-      name: 'Gadobangkong, Bandung',
-      address: 'Jl. Gadobangkong',
-      city: 'Bandung',
-      province: 'Jawa Barat',
-    },
-    create: {
-      id: crypto.randomUUID(),
-      name: 'Gadobangkong, Bandung',
-      code: 'GB-BDG',
-      address: 'Jl. Gadobangkong',
-      city: 'Bandung',
-      province: 'Jawa Barat',
-      type: 'BRANCH',
-    },
-  });
-  locationMap['GB-BDG'] = locGB.id;
-
-  const locGBChildren = [
-    { name: 'Showroom Bandung', code: 'GB-SR', type: 'SHOWROOM' as const },
-    { name: 'Service Center Bandung', code: 'GB-SC', type: 'SERVICE_CENTER' as const },
-  ];
-
-  for (const child of locGBChildren) {
-    const loc = await prisma.location.upsert({
-      where: { code: child.code },
-      update: { name: child.name, parentId: locGB.id },
-      create: {
-        id: crypto.randomUUID(),
-        name: child.name,
-        code: child.code,
-        type: child.type,
-        parentId: locGB.id,
-        city: 'Bandung',
-        province: 'Jawa Barat',
-      },
-    });
-    locationMap[child.code] = loc.id;
+    locationMap[location.code] = row.id;
   }
   console.log(`  ✓ ${Object.keys(locationMap).length} locations`);
 

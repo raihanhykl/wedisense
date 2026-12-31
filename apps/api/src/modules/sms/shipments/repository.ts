@@ -115,7 +115,7 @@ export async function findAllVariantsForMatching() {
 export async function findDestinationLocation(locationId: string) {
   return prisma.location.findUnique({
     where: { id: locationId },
-    select: { id: true, name: true, type: true, isActive: true },
+    select: { id: true, name: true, level: true, holdsStock: true, isActive: true },
   });
 }
 

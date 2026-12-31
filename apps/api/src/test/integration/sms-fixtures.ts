@@ -67,13 +67,13 @@ export async function resetSmsDatabase(): Promise<SmsTestWorld> {
   );
 
   const jakartaCity = await prisma.location.create({
-    data: { name: 'Jakarta', code: 'JKT', type: 'OTHER' },
+    data: { name: 'Jakarta', code: 'JKT', type: 'OTHER', level: 'REGION' },
   });
   const jakarta = await prisma.location.create({
-    data: { name: 'Showroom Jakarta', code: 'JKT-SR', type: 'SHOWROOM', parentId: jakartaCity.id },
+    data: { name: 'Showroom Jakarta', code: 'JKT-SR', type: 'SHOWROOM', holdsStock: true, parentId: jakartaCity.id },
   });
   const bekasi = await prisma.location.create({
-    data: { name: 'Showroom Bekasi', code: 'BKS-SR', type: 'SHOWROOM' },
+    data: { name: 'Showroom Bekasi', code: 'BKS-SR', type: 'SHOWROOM', holdsStock: true },
   });
   const factory = await prisma.location.create({
     data: { name: 'Cikarang Factory', code: 'CKR', type: 'FACTORY' },

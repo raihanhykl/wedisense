@@ -14,7 +14,9 @@ import { apiGet } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import LocationFormDialog from "@/components/shared/location-form-dialog";
 import LocationArchiveDialog from "@/components/shared/location-archive-dialog";
-import { getLocationTypeLabel } from "@/lib/location-types";
+import { SelectField } from "@/components/ui/select-field";
+import { citiesWithSites, filterByCity, matchesLocation } from "@/lib/location-tree";
+import { getLocationLevelLabel, getLocationTypeLabel } from "@/lib/location-types";
 import type { LocationNode, LocationFlat } from "@/types/admin";
 
 // ── Filter helpers ───────────────────────────────────────────────────
@@ -37,24 +39,13 @@ function filterActive(nodes: LocationNode[]): LocationNode[] {
 
 function filterTree(nodes: LocationNode[], query: string): LocationNode[] {
   if (!query.trim()) return nodes;
-  const q = query.trim().toLowerCase();
-
-  function visit(node: LocationNode): LocationNode | null {
-    const selfMatches =
-      node.name.toLowerCase().includes(q) ||
-      node.code.toLowerCase().includes(q);
-    const filteredChildren = node.children
-      .map(visit)
-      .filter((c): c is LocationNode => c !== null);
-    if (selfMatches || filteredChildren.length > 0) {
-      // If self matches, keep all original children (lets user drill in).
-      // If only a descendant matches, narrow to the matching subtree.
-      return { ...node, children: selfMatches ? node.children : filteredChildren };
-    }
-    return null;
-  }
-
-  return nodes.map(visit).filter((n): n is LocationNode => n !== null);
+  return nodes.flatMap((node) => {
+    // If the node itself matches, keep all its children (lets user drill in).
+    if (matchesLocation(node, query)) return [node];
+    // If only a descendant matches, narrow to the matching subtree.
+    const children = filterTree(node.children, query);
+    return children.length > 0 ? [{ ...node, children }] : [];
+  });
 }
 
 // Flatten the filtered tree into the *visible* order (respecting expansion
@@ -171,8 +162,21 @@ function TreeRow({
 
       {/* Type badge — humanised label, not the raw enum value. */}
       <span className="hidden rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground md:inline">
-        {getLocationTypeLabel(node.type)}
+        {node.level === "SITE" ? getLocationTypeLabel(node.type) : getLocationLevelLabel(node.level)}
       </span>
+      {node.district && (
+        <span className="hidden truncate text-xs text-muted-foreground lg:inline">
+          {node.district}, {node.city}
+        </span>
+      )}
+      {node.holdsStock && (
+        <span
+          title="Keeps motorcycle stock"
+          className="hidden shrink-0 rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground lg:inline"
+        >
+          Stock
+        </span>
+      )}
 
       {/* Asset count. Show subtree total; the direct count is a tooltip for
           power users to see the breakdown. Hide when zero to avoid visual
@@ -319,6 +323,7 @@ export default function LocationsPage() {
 
   // Search query — empty string means "show full tree, respect manual expand".
   const [query, setQuery] = useState("");
+  const [cityCode, setCityCode] = useState("");
 
   // Show-archived toggle. Off by default — archived locations stay out of
   // the way until the user explicitly asks to see them. The filter prunes
@@ -357,9 +362,13 @@ export default function LocationsPage() {
   // Apply archive filter first (drop inactive subtrees), then search.
   const filteredTree = useMemo(() => {
     const base = showArchived ? tree : filterActive(tree);
-    return filterTree(base, query);
-  }, [tree, query, showArchived]);
-  const forceExpand = query.trim().length > 0;
+    return filterTree(cityCode ? filterByCity(base, cityCode) : base, query);
+  }, [tree, query, cityCode, showArchived]);
+  const cityOptions = useMemo(
+    () => [{ value: "", label: "All cities" }, ...citiesWithSites(tree)],
+    [tree],
+  );
+  const forceExpand = query.trim().length > 0 || cityCode !== "";
   const visibleNodes = useMemo(
     () => flattenVisible(filteredTree, expanded, forceExpand),
     [filteredTree, expanded, forceExpand],
@@ -475,7 +484,7 @@ export default function LocationsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Locations</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Manage office locations, branches, and sub-locations
+            Regions, sites and the sub-areas inside each site
           </p>
         </div>
         <div className="flex gap-2 self-start sm:self-auto">
@@ -507,7 +516,7 @@ export default function LocationsPage() {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search locations by name or code…"
+            placeholder="Search by name, code, city or district…"
             className="w-full rounded-md border bg-background py-2 pl-9 pr-9 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
             aria-label="Search locations"
           />
@@ -522,6 +531,14 @@ export default function LocationsPage() {
             </button>
           )}
         </div>
+        <SelectField
+          value={cityCode}
+          onValueChange={setCityCode}
+          options={cityOptions}
+          className="sm:w-52"
+          aria-label="Filter by city"
+          data-tour="location-city-filter"
+        />
         <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm text-muted-foreground hover:bg-accent">
           <input
             type="checkbox"
@@ -552,7 +569,7 @@ export default function LocationsPage() {
           </p>
         ) : filteredTree.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            No locations match &quot;{query}&quot;.
+            No locations match{query.trim() ? <> &quot;{query}&quot;</> : " this filter"}.
           </p>
         ) : (
           <RecursiveTree

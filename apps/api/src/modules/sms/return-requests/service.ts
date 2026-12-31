@@ -8,7 +8,8 @@
  *     prevent two admins from deciding simultaneously (second one → 409).
  *   - Every mutation is wrapped in runIdempotent → smsTransaction.
  */
-import { SMS_PERMISSIONS, SMS_STOCK_LOCATION_TYPES } from '@wedisense/shared';
+import { SMS_PERMISSIONS } from '@wedisense/shared';
+import { isStockSite } from '../../locations/structure.js';
 import { AppError } from '../../../middleware/error-handler.js';
 import { prisma } from '../../../lib/prisma.js';
 import { parsePagination, buildPaginationMeta } from '../../../utils/pagination.js';
@@ -168,13 +169,13 @@ export async function createReturnRequest(
   // Validate that toShowroomId is a stock location where caller holds RETURNS_REQUEST
   const toShowroom = await prisma.location.findUnique({
     where: { id: input.toShowroomId },
-    select: { id: true, name: true, type: true, isActive: true, deletedAt: true },
+    select: { id: true, name: true, level: true, holdsStock: true, isActive: true, deletedAt: true },
   });
   if (!toShowroom || !toShowroom.isActive || toShowroom.deletedAt !== null) {
     throw new AppError(404, 'SMS_LOCATION_NOT_FOUND', 'Target showroom not found');
   }
-  if (!(SMS_STOCK_LOCATION_TYPES as readonly string[]).includes(toShowroom.type)) {
-    throw new AppError(422, 'SMS_INVALID_LOCATION_TYPE', 'Target must be a stock location (showroom or branch)');
+  if (!isStockSite(toShowroom)) {
+    throw new AppError(422, 'SMS_INVALID_LOCATION_TYPE', 'Motorcycles can only be returned to a showroom');
   }
   assertCan(access, SMS_PERMISSIONS.RETURNS_REQUEST, input.toShowroomId);
 

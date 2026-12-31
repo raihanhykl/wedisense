@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { prisma } from './prisma.js';
+import { ASSET_LOCATION_WHERE, locationRefSelect } from '../modules/locations/structure.js';
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -422,8 +423,8 @@ export async function buildAssetImportTemplate(): Promise<Buffer> {
 
   // ── Reference sheet: Locations ─────────────────────────────────────
   const locations = await prisma.location.findMany({
-    where: { isActive: true },
-    select: { id: true, code: true, name: true, city: true, type: true },
+    where: ASSET_LOCATION_WHERE,
+    select: { ...locationRefSelect, city: true, type: true },
     orderBy: { name: 'asc' },
   });
   const locationsWs = wb.addWorksheet('Locations', {
@@ -433,6 +434,7 @@ export async function buildAssetImportTemplate(): Promise<Buffer> {
     { header: 'Location ID (UUID)', key: 'id', width: 40 },
     { header: 'Code', key: 'code', width: 16 },
     { header: 'Name', key: 'name', width: 35 },
+    { header: 'Inside', key: 'inside', width: 30 },
     { header: 'City', key: 'city', width: 20 },
     { header: 'Type', key: 'type', width: 18 },
   ];
@@ -442,13 +444,14 @@ export async function buildAssetImportTemplate(): Promise<Buffer> {
       id: l.id,
       code: l.code,
       name: l.name,
+      inside: l.level === 'AREA' ? (l.parent?.name ?? '') : '',
       city: l.city ?? '',
       type: l.type,
     });
   }
   locationsWs.autoFilter = {
     from: { row: 1, column: 1 },
-    to: { row: 1, column: 5 },
+    to: { row: 1, column: 6 },
   };
 
   // Instructions worksheet
@@ -719,7 +722,7 @@ export async function parseAssetImportSheet(
     const lowered = keys.map((k) => k.toLowerCase());
     const locations = await prisma.location.findMany({
       where: {
-        isActive: true,
+        ...ASSET_LOCATION_WHERE,
         OR: [
           { code: { in: keys } },
           { name: { in: keys, mode: 'insensitive' } },
@@ -1140,7 +1143,7 @@ async function resolveAssetRowReferences(
     const key = row.locationId;
     const candidates = await prisma.location.findMany({
       where: {
-        isActive: true,
+        ...ASSET_LOCATION_WHERE,
         OR: [
           { code: key },
           { name: { equals: key, mode: 'insensitive' } },
