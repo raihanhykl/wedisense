@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
-import { Input } from "@/components/ui/input";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { SelectField } from "@/components/ui/select-field";
 import { apiPost, apiPut } from "@/lib/api";
@@ -28,7 +28,7 @@ import type {
   HandoverType,
 } from "@/types/admin";
 import AdditionalItemsEditor from "./additional-items-editor";
-import HandoverAssetPicker, { type PickedAsset } from "./handover-asset-picker";
+import HandoverAssetPicker, { toPicked, type PickedAsset } from "./handover-asset-picker";
 import SignatoryFields, { NO_SIGNATORIES, type Signatories } from "./signatory-fields";
 
 const HANDOVER_TYPES = Object.keys(HANDOVER_TYPE_LABELS) as HandoverType[];
@@ -84,7 +84,6 @@ export default function HandoverFormFields({ existing }: HandoverFormFieldsProps
   );
   const [fromUserId, setFromUserId] = useState(existing?.fromUser?.id ?? "");
   const [toUserId, setToUserId] = useState(existing?.toUser?.id ?? "");
-  const [department, setDepartment] = useState(existing?.department ?? "");
   const [signatories, setSignatories] = useState<Signatories>(
     existing
       ? {
@@ -95,39 +94,19 @@ export default function HandoverFormFields({ existing }: HandoverFormFieldsProps
   );
   const [items, setItems] = useState<PickedAsset[]>(() => pickedFrom(existing));
   const [additional, setAdditional] = useState<AdditionalItem[]>(() => additionalFrom(existing));
-  // Assets filled in for the chosen employee; swapped when the choice changes.
-  const [autoFilled, setAutoFilled] = useState<string[]>([]);
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const { needsFromUser, needsToUser } = partyRequirements(handoverType);
   const people = useMemo(() => candidates.data ?? [], [candidates.data]);
 
-  /** The assets come from whoever holds them now. */
-  const fillFor = (type: HandoverType, fromId: string, toId: string) => {
-    const holderId = type === "COMPANY_TO_EMPLOYEE" ? toId : fromId;
-    const held = people.find((p) => p.id === holderId)?.assets ?? [];
-    const withoutLetter = held.filter((a) => !a.letter);
-    const wanted =
-      type === "COMPANY_TO_EMPLOYEE" && withoutLetter.length > 0 ? withoutLetter : held;
-    const kept = items.filter((i) => !autoFilled.includes(i.assetId));
-    const fresh = wanted.filter((a) => !kept.some((k) => k.assetId === a.id));
-    setItems([
-      ...fresh.map((a) => ({
-        assetId: a.id,
-        assetNumber: a.assetNumber,
-        assetName: a.name,
-        serialNumber: a.serialNumber,
-        condition: a.condition,
-        itemNotes: "",
-      })),
-      ...kept,
-    ]);
-    setAutoFilled(fresh.map((a) => a.id));
-  };
+  // Assets that already changed hands with this letter: the employees and those
+  // assets are a fact by now, everything else can still be edited.
+  const movedIds = existing?.movements.map((m) => m.asset.id) ?? [];
+  const partiesLocked = movedIds.length > 0;
 
-  const suggestDepartment = (userId: string) =>
-    setDepartment(people.find((p) => p.id === userId)?.department ?? "");
+  const heldBy = (userId: string) => people.find((p) => p.id === userId)?.assets ?? [];
+  const isActive = (userId: string) => people.find((p) => p.id === userId)?.status === "ACTIVE";
 
   const changeType = (type: HandoverType) => {
     const needs = partyRequirements(type);
@@ -135,22 +114,38 @@ export default function HandoverFormFields({ existing }: HandoverFormFieldsProps
     const only = toUserId || fromUserId;
     const from = needs.needsFromUser ? (needs.needsToUser ? fromUserId : fromUserId || only) : "";
     const to = needs.needsToUser ? (needs.needsFromUser ? toUserId : toUserId || only) : "";
-    const isActive = people.find((p) => p.id === to)?.status !== "RESIGNED";
     setHandoverType(type);
     setFromUserId(from);
-    setToUserId(isActive ? to : "");
-    fillFor(type, from, isActive ? to : "");
+    setToUserId(isActive(to) ? to : "");
+    setItems(heldBy(from).map(toPicked));
   };
 
+  /** The employee handing over gives what they hold, and nothing else. */
   const pickFrom = (id: string) => {
     setFromUserId(id);
-    if (handoverType === "EMPLOYEE_TO_COMPANY") suggestDepartment(id);
-    fillFor(handoverType, id, toUserId);
+    setItems(heldBy(id).map(toPicked));
   };
   const pickTo = (id: string) => {
+    if (handoverType === "COMPANY_TO_EMPLOYEE") {
+      // What the previous choice holds does not belong on this letter.
+      const theirs = heldBy(toUserId).map((a) => a.id);
+      setItems(items.filter((i) => !theirs.includes(i.assetId)));
+    }
     setToUserId(id);
-    suggestDepartment(id);
-    if (handoverType === "COMPANY_TO_EMPLOYEE") fillFor(handoverType, fromUserId, id);
+  };
+
+  const offerTransfer = async (asset: PickedAsset, holder: { id: string; name: string }) => {
+    const ok = await confirmDialog({
+      title: `${asset.assetNumber} is held by ${holder.name}`,
+      description:
+        "The company can only hand over assets nobody holds. Make this an Employee → Employee letter, or have the asset returned to the company first (Employee → Company).",
+      confirmLabel: "Use Employee → Employee",
+      cancelLabel: "Choose another asset",
+    });
+    if (!ok) return;
+    setHandoverType("EMPLOYEE_TO_EMPLOYEE");
+    setFromUserId(holder.id);
+    setItems([asset]);
   };
 
   const validate = (): string | null => {
@@ -183,7 +178,6 @@ export default function HandoverFormFields({ existing }: HandoverFormFieldsProps
       acknowledgedByUserId: signatories.acknowledgedBy || null,
       fromUserId: needsFromUser ? fromUserId : null,
       toUserId: needsToUser ? toUserId : null,
-      department: department.trim() || null,
       items: items.map((item) => ({
         assetId: item.assetId,
         itemNotes: item.itemNotes.trim() || null,
@@ -206,21 +200,42 @@ export default function HandoverFormFields({ existing }: HandoverFormFieldsProps
   };
 
   const employeeId = handoverType === "EMPLOYEE_TO_COMPANY" ? fromUserId : toUserId;
+  const employee = people.find((p) => p.id === employeeId);
+  const giver = people.find((p) => p.id === fromUserId);
+  // Assets the receiver got without a letter, e.g. before letters existed.
+  const undocumented =
+    handoverType === "COMPANY_TO_EMPLOYEE"
+      ? heldBy(toUserId).filter((a) => !a.letter && !items.some((i) => i.assetId === a.id))
+      : [];
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6" data-tour="handover-form">
+      {partiesLocked && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          This letter belongs to a movement that is already recorded, so the employees and the moved
+          asset cannot be changed. Remarks, additional assets and signatures can.
+        </p>
+      )}
+
       <Section title="What happens">
         <RadioGroup
           value={handoverType}
           onValueChange={(v) => changeType(v as HandoverType)}
           aria-label="What happens"
+          disabled={partiesLocked}
           className="grid gap-3 sm:grid-cols-3"
         >
           {HANDOVER_TYPES.map((type) => (
             <label
               key={type}
-              className={`flex cursor-pointer gap-3 rounded-md border p-3 text-sm transition-colors ${
-                handoverType === type ? "border-primary bg-primary/5" : "hover:bg-muted/40"
+              className={`flex gap-3 rounded-md border p-3 text-sm transition-colors ${
+                partiesLocked ? "cursor-not-allowed" : "cursor-pointer"
+              } ${
+                handoverType === type
+                  ? "border-primary bg-primary/5"
+                  : partiesLocked
+                    ? "opacity-50"
+                    : "hover:bg-muted/40"
               }`}
             >
               <RadioGroupItem value={type} className="mt-0.5" />
@@ -253,6 +268,7 @@ export default function HandoverFormFields({ existing }: HandoverFormFieldsProps
               onChange={pickFrom}
               people={people}
               loading={candidates.isPending}
+              locked={partiesLocked}
               current={existing?.fromUser ?? null}
               invalid={showErrors && !fromUserId}
             />
@@ -265,41 +281,56 @@ export default function HandoverFormFields({ existing }: HandoverFormFieldsProps
               onChange={pickTo}
               people={people.filter((p) => p.status === "ACTIVE")}
               loading={candidates.isPending}
+              locked={partiesLocked}
               current={existing?.toUser ?? null}
               invalid={showErrors && !toUserId}
             />
           )}
-          <div className="min-w-0">
-            <label htmlFor="department" className="mb-1 block text-sm font-medium">
-              Department / division
-            </label>
-            <Input
-              id="department"
-              value={department}
-              maxLength={100}
-              placeholder="e.g. Marketing"
-              onChange={(e) => setDepartment(e.target.value)}
-            />
-            <p className="mt-1 text-xs text-muted-foreground">
-              Optional. Left empty, the letter has a line to fill in by hand.
-            </p>
-          </div>
         </div>
+        {employee && (
+          <p className="mt-3 text-xs text-muted-foreground">
+            Department / division on the letter:{" "}
+            <span className="font-medium text-foreground">
+              {employee.jobPosition ?? "a line to fill in by hand, as no job position is recorded"}
+            </span>
+          </p>
+        )}
       </Section>
 
       <Section
         title="Assets"
-        hint="Filled in with what the employee holds. The condition is copied from each asset when you save."
+        hint={
+          needsFromUser
+            ? "Only what the employee handing over holds. Remove what they keep. The condition is copied from each asset when you save."
+            : "Only assets nobody holds can be handed over. The condition is copied from each asset when you save."
+        }
       >
         <HandoverAssetPicker
           value={items}
           onChange={setItems}
+          lockedIds={movedIds}
+          held={needsFromUser ? (giver?.assets ?? []) : null}
+          receiverId={toUserId}
+          onHeldByOther={(asset, holder) => void offerTransfer(asset, holder)}
           emptyText={
-            employeeId
-              ? "No registered assets on this letter. Add one below, or list additional assets only."
-              : "Choose an employee first; their assets appear here."
+            needsFromUser && !fromUserId
+              ? "Choose the employee handing over first; their assets appear here."
+              : needsFromUser && giver?.assets.length === 0
+                ? `${giver.name} holds no registered assets.`
+                : "No registered assets on this letter yet."
           }
         />
+        {undocumented.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setItems([...items, ...undocumented.map(toPicked)])}
+            className="mt-3 text-left text-sm text-primary hover:underline"
+          >
+            {employee?.name} already holds {undocumented.length} asset
+            {undocumented.length === 1 ? "" : "s"} without a letter. Add{" "}
+            {undocumented.length === 1 ? "it" : "them"}
+          </button>
+        )}
       </Section>
 
       <Section
@@ -375,6 +406,7 @@ function EmployeeField({
   onChange,
   people,
   loading,
+  locked,
   current,
   invalid,
 }: {
@@ -384,6 +416,7 @@ function EmployeeField({
   onChange: (id: string) => void;
   people: HandoverCandidate[];
   loading: boolean;
+  locked: boolean;
   /** The person already on the draft, who may have left since. */
   current: HandoverParty | null;
   invalid: boolean;
@@ -414,7 +447,7 @@ function EmployeeField({
         onValueChange={onChange}
         options={options}
         placeholder={loading ? "Loading employees…" : "Choose an employee"}
-        disabled={loading}
+        disabled={loading || locked}
         invalid={invalid}
       />
     </div>

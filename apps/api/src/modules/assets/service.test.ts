@@ -52,6 +52,14 @@ vi.mock('./repository.js', () => ({
   countMaintenanceLogs: vi.fn(),
 }));
 
+// Covered against a real database in handover-forms/__integration__.
+vi.mock('../handover-forms/service.js', () => ({
+  lockAssetsForMovement: vi.fn(),
+  letterForTransfer: vi
+    .fn()
+    .mockResolvedValue({ id: 'letter-1', formNumber: '001/SPI/WNET/I/2027', status: 'DRAFT' }),
+}));
+
 import { prisma } from '../../lib/prisma.js';
 import { generateBarcode, generateQrCode } from '../../lib/barcode.js';
 import * as repo from './repository.js';
@@ -491,6 +499,8 @@ describe('updateAsset()', () => {
     const tx = {
       asset: {
         updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        // Nobody else touched it: the same row the service read first.
+        findUnique: vi.fn(() => mockRepoFindById('asset-1')),
       },
       auditLog: {
         create: vi.fn().mockResolvedValue({}),
@@ -510,7 +520,7 @@ describe('updateAsset()', () => {
 
     const result = await updateAsset('asset-1', { name: 'New Name' }, USER_ID);
 
-    expect(result).toEqual(UPDATED_ASSET);
+    expect(result).toEqual({ ...UPDATED_ASSET, handoverForm: null });
     expect(mockTransaction).toHaveBeenCalledOnce();
     expect(mockRepoUpdate).toHaveBeenCalledOnce();
   });

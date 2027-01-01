@@ -103,8 +103,18 @@ export function findBareById(id: string, tx?: PrismaTransactionClient) {
   return (tx ?? prisma).handoverForm.findFirst({ where: { id, deletedAt: null } });
 }
 
-export function findDetailsByIds(ids: string[]) {
-  return prisma.handoverForm.findMany({
+/** Keeps letters from being edited, issued or deleted until the transaction ends. */
+export function lockForms(tx: PrismaTransactionClient, ids: string[]) {
+  return tx.$queryRaw`SELECT id FROM handover_forms WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`;
+}
+
+/** Keeps assets from changing hands until the transaction ends. */
+export function lockAssets(tx: PrismaTransactionClient, ids: string[]) {
+  return tx.$queryRaw`SELECT id FROM assets WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`;
+}
+
+export function findDetailsByIds(ids: string[], tx?: PrismaTransactionClient) {
+  return (tx ?? prisma).handoverForm.findMany({
     where: { id: { in: ids }, deletedAt: null },
     include: detailInclude,
   });
@@ -135,7 +145,9 @@ export function findAssetsByIds(tx: PrismaTransactionClient, assetIds: string[])
       name: true,
       serialNumber: true,
       condition: true,
+      status: true,
       assignedToUserId: true,
+      assignedTo: { select: { name: true } },
       product: { select: { category: { select: { name: true } } } },
     },
   });
@@ -202,9 +214,60 @@ export function findLettersForCoverage() {
       formNumber: true,
       toUserId: true,
       fromUserId: true,
-      department: true,
       items: { where: { assetId: { not: null } }, select: { assetId: true } },
     },
+  });
+}
+
+/** A movement whose letter is still a draft: that asset may not move again yet. */
+export function findMovementAwaitingLetter(tx: PrismaTransactionClient, assetIds: string[]) {
+  return tx.assetMovement.findFirst({
+    where: { assetId: { in: assetIds }, handoverForm: { status: 'DRAFT', deletedAt: null } },
+    select: {
+      asset: { select: { assetNumber: true } },
+      handoverForm: { select: { formNumber: true } },
+    },
+  });
+}
+
+/** The assets whose recorded movement this letter documents. */
+export async function findMovedAssetIds(tx: PrismaTransactionClient, handoverFormId: string) {
+  const movements = await tx.assetMovement.findMany({
+    where: { handoverFormId },
+    select: { assetId: true },
+  });
+  return new Set(movements.map((m) => m.assetId));
+}
+
+/**
+ * A letter someone already wrote for this very handover: same people, covers
+ * the asset, and made since the asset last changed hands.
+ */
+export async function findPreparedLetter(
+  tx: PrismaTransactionClient,
+  handover: Pick<Prisma.HandoverFormUncheckedCreateInput, 'handoverType'> & {
+    assetId: string;
+    fromUserId: string | null;
+    toUserId: string | null;
+  },
+) {
+  const { assetId, ...parties } = handover;
+  const lastHandover = await tx.assetMovement.findFirst({
+    where: { assetId, OR: [{ fromUserId: { not: null } }, { toUserId: { not: null } }] },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true },
+  });
+  return tx.handoverForm.findFirst({
+    where: {
+      ...parties,
+      deletedAt: null,
+      status: { not: 'CANCELLED' },
+      items: { some: { assetId } },
+      movements: { none: { assetId } },
+      ...(lastHandover && { createdAt: { gt: lastHandover.createdAt } }),
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true },
   });
 }
 

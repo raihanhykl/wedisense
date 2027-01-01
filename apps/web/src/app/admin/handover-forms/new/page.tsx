@@ -17,8 +17,8 @@ function NewHandoverFormContent() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold tracking-tight">New handover letter</h1>
         <p className="text-sm text-muted-foreground">
-          Saving gives the letter its number and today&apos;s date. You can edit it until you
-          download the PDF.
+          Saving gives the letter its number and today&apos;s date. It stays an
+          editable draft until you issue it.
         </p>
       </div>
 

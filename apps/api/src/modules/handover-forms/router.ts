@@ -9,6 +9,7 @@ import {
   bulkCreateHandoverFormSchema,
   createHandoverFormSchema,
   downloadHandoverFormsSchema,
+  issueHandoverFormsSchema,
   updateHandoverFormSchema,
   cancelHandoverFormSchema,
   listHandoverFormQuerySchema,
@@ -105,14 +106,23 @@ router.post(
   }),
 );
 
-// POST /api/handover-forms/download — many letters in one PDF or ZIP. Like the
-// single PDF, this issues any draft among them.
+// POST /api/handover-forms/issue — make one or more drafts final, all or nothing
+router.post(
+  '/issue',
+  authorize('handover-forms:update'),
+  asyncHandler(async (req, res) => {
+    const { ids } = issueHandoverFormsSchema.parse(req.body);
+    sendSuccess(res, await handoverService.issueHandoverForms(ids, req.user!.id));
+  }),
+);
+
+// POST /api/handover-forms/download — many letters in one PDF or ZIP
 router.post(
   '/download',
   authorize('handover-forms:read'),
   asyncHandler(async (req, res) => {
     const { ids, format } = downloadHandoverFormsSchema.parse(req.body);
-    sendFile(res, await handoverService.downloadHandoverForms(ids, format, req.user!.id));
+    sendFile(res, await handoverService.downloadHandoverForms(ids, format));
   }),
 );
 
@@ -166,15 +176,12 @@ router.post(
   }),
 );
 
-// GET /api/handover-forms/:id/pdf — renders inline; first call locks the form
+// GET /api/handover-forms/:id/pdf — renders inline; the letter's status stays as it is
 router.get(
   '/:id/pdf',
   authorize('handover-forms:read'),
   asyncHandler(async (req, res) => {
-    sendFile(
-      res,
-      await handoverService.generateHandoverFormPdf(req.params['id'] as string, req.user!.id),
-    );
+    sendFile(res, await handoverService.generateHandoverFormPdf(req.params['id'] as string));
   }),
 );
 

@@ -46,8 +46,6 @@ export interface HandoverCandidate {
   employeeId: string;
   jobPosition: string | null;
   status: 'ACTIVE' | 'INACTIVE' | 'RESIGNED';
-  /** As typed on this employee's most recent letter. */
-  department: string | null;
   assets: Array<{
     id: string;
     assetNumber: string;
@@ -58,4 +56,11 @@ export interface HandoverCandidate {
     /** The letter with which the current holder accepted this asset, if any. */
     letter: { id: string; formNumber: string } | null;
   }>;
+}
+
+/** The letter behind an ownership change made on the asset's edit page. */
+export interface TransferLetter {
+  id: string;
+  formNumber: string;
+  status: HandoverFormStatus;
 }

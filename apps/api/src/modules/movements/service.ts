@@ -9,7 +9,7 @@ import type { CreateMovementInput } from './schema.js';
 import type { MovementListFilters, PrismaTransactionClient } from './types.js';
 import type { PaginationQuery } from '@wedisense/shared';
 import { notifyRole } from '../notifications/index.js';
-import { assertFormCoversAsset } from '../handover-forms/service.js';
+import { assertFormCoversAsset, lockAssetsForMovement } from '../handover-forms/service.js';
 
 // ── Build where clause ───────────────────────────────────────────────
 
@@ -239,6 +239,7 @@ async function requireAsset(tx: PrismaTransactionClient, assetId: string | undef
   if (!assetId) {
     throw new AppError(400, 'ASSET_REQUIRED', 'assetId is required');
   }
+  await lockAssetsForMovement(tx, [assetId]);
   const asset = await repo.findAssetById(tx, assetId);
   if (!asset) {
     throw new AppError(404, 'ASSET_NOT_FOUND', 'Asset not found');
@@ -764,6 +765,7 @@ async function handleResignationReturn(input: CreateMovementInput, performedByUs
     if (assets.length === 0) {
       throw new AppError(404, 'NO_ASSETS_FOUND', 'No assets assigned to this user');
     }
+    await lockAssetsForMovement(tx, assets.map((asset) => asset.id));
 
     const movements = [];
 

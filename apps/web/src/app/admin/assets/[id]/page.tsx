@@ -10,6 +10,7 @@ import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
 import { usePermission } from "@/hooks/use-permission";
 import { Skeleton } from "@/components/ui/skeleton";
+import { draftLockingAsset } from "@/lib/handover";
 import PrintDialog from "@/components/shared/print-dialog";
 import Breadcrumb from "@/components/shared/breadcrumb";
 import { ProcurementBatchStatusBadge } from "@/components/shared/procurement-status-badge";
@@ -202,6 +203,8 @@ export default function AssetDetailPage() {
     );
   }
 
+  const draft = draftLockingAsset(asset);
+
   return (
     <div className="p-4 md:p-6" data-tour="asset-detail">
       <Breadcrumb
@@ -249,6 +252,19 @@ export default function AssetDetailPage() {
           )}
         </div>
       </div>
+
+      {draft && (
+        <p
+          role="status"
+          className="mb-6 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        >
+          This asset cannot be moved until letter{" "}
+          <Link href={`/admin/handover-forms/${draft.id}`} className="font-mono font-medium underline">
+            {draft.formNumber}
+          </Link>{" "}
+          is issued.
+        </p>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Basic Info */}

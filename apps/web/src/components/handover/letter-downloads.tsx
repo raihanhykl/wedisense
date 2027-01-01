@@ -10,13 +10,7 @@ import type { HandoverFormListItem } from "@/types/admin";
 const MAX_LETTERS = 100;
 
 /** Download several letters: one PDF to print, or one PDF per employee. */
-export default function LetterDownloads({
-  forms,
-  onDownloaded,
-}: {
-  forms: HandoverFormListItem[];
-  onDownloaded: () => void;
-}) {
+export default function LetterDownloads({ forms }: { forms: HandoverFormListItem[] }) {
   const [busy, setBusy] = useState<"pdf" | "zip" | null>(null);
   const tooMany = forms.length > MAX_LETTERS;
 
@@ -24,7 +18,6 @@ export default function LetterDownloads({
     setBusy(format);
     try {
       await downloadLetters(forms, format);
-      onDownloaded();
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to download the letters"));
     } finally {

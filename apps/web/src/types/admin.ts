@@ -305,6 +305,8 @@ export interface AssetDetail extends AssetListItem {
   createdBy: { id: string; name: string } | null;
   createdAt: string;
   updatedAt: string;
+  /** The five most recent, newest first. */
+  movements: Array<{ id: string; handoverForm: MovementHandoverFormRef | null }>;
   /** Procurement provenance — populated when the asset was created
    *  via a procurement batch. The batch's purchaseOrder is included
    *  inline so the detail page can render both links without a
@@ -329,6 +331,12 @@ export interface AssetDetail extends AssetListItem {
       vendor: { id: string; name: string };
     };
   } | null;
+}
+
+/** Response of PUT /api/assets/:id. */
+export interface AssetUpdateResult extends AssetDetail {
+  /** The letter for the change of holder in this edit, if there was one. */
+  handoverForm: { id: string; formNumber: string; status: HandoverFormStatus } | null;
 }
 
 export interface AssetFormData {
@@ -1048,8 +1056,6 @@ export interface HandoverCandidate {
   employeeId: string;
   jobPosition: string | null;
   status: "ACTIVE" | "INACTIVE" | "RESIGNED";
-  /** As typed on this employee's most recent letter. */
-  department: string | null;
   assets: HandoverCandidateAsset[];
 }
 

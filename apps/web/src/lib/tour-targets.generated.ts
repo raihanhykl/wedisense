@@ -69,6 +69,7 @@ export const TOUR_TARGETS = [
   "handover-forms-bulk",
   "handover-forms-create",
   "handover-handed-over-by",
+  "handover-issue",
   "handover-scan-upload",
   "import-assets-btn",
   "import-file-input",

@@ -547,9 +547,15 @@ export const MUTATING_ENDPOINTS: MutatingEndpoint[] = [
   },
   {
     method: 'POST',
-    path: '/api/handover-forms/download',
+    path: '/api/handover-forms/issue',
     module: 'handover-forms',
     decision: audited('handover-forms'),
+  },
+  {
+    method: 'POST',
+    path: '/api/handover-forms/download',
+    module: 'handover-forms',
+    decision: skipped('Artifact download; no DB writes.'),
   },
   {
     method: 'PUT',

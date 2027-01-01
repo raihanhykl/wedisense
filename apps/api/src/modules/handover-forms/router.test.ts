@@ -33,6 +33,7 @@ vi.mock('./service.js', () => ({
   getSignatoryDefaults: vi.fn(),
   bulkCreateHandoverForms: vi.fn(),
   downloadHandoverForms: vi.fn(),
+  issueHandoverForms: vi.fn(),
   attachSignedScan: vi.fn(),
   getSignedScan: vi.fn(),
   deleteSignedScan: vi.fn(),
@@ -446,6 +447,17 @@ describe('POST /api/handover-forms/bulk', () => {
   });
 });
 
+describe('POST /api/handover-forms/issue', () => {
+  it('issues each letter once, and only with handover-forms:update', async () => {
+    (service.issueHandoverForms as MockFn).mockResolvedValue([]);
+    const send = (app: Express) =>
+      request(app).post('/api/handover-forms/issue').send({ ids: [FORM_ID, FORM_ID] });
+    expect((await send(buildApp(makeUser()))).status).toBe(200);
+    expect(service.issueHandoverForms).toHaveBeenCalledWith([FORM_ID], USER_ID);
+    expect((await send(buildApp(makeUser(['handover-forms:read'])))).status).toBe(403);
+  });
+});
+
 describe('POST /api/handover-forms/download', () => {
   it('sends each form once and rejects an unknown format', async () => {
     (service.downloadHandoverForms as MockFn).mockResolvedValue({
@@ -458,7 +470,7 @@ describe('POST /api/handover-forms/download', () => {
       .post('/api/handover-forms/download')
       .send({ ids: [FORM_ID, FORM_ID], format: 'zip' });
     expect(ok.status).toBe(200);
-    expect(service.downloadHandoverForms).toHaveBeenCalledWith([FORM_ID], 'zip', USER_ID);
+    expect(service.downloadHandoverForms).toHaveBeenCalledWith([FORM_ID], 'zip');
 
     const bad = await request(app)
       .post('/api/handover-forms/download')

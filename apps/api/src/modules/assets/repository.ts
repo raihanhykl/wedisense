@@ -84,6 +84,9 @@ const detailInclude = {
       fromLocation: { select: locationRefSelect },
       toUser: { select: { id: true, name: true } },
       fromUser: { select: { id: true, name: true } },
+      handoverForm: {
+        select: { id: true, formNumber: true, status: true, scanFileName: true },
+      },
     },
   },
 } as const;

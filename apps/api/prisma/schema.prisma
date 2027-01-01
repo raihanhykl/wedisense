@@ -66,9 +66,10 @@ enum HandoverType {
   EMPLOYEE_TO_COMPANY // pengembalian: karyawan → perusahaan (resign, mutasi)
 }
 
-// DRAFT → ISSUED happens the first time the PDF is generated: once a
-// document number is on paper heading for signatures, its content must
-// stop changing. ISSUED → SIGNED on scan upload. CANCELLED is terminal
+// DRAFT → ISSUED is an explicit step; previewing or downloading the PDF
+// changes nothing. Once issued the letter is heading for signatures, so its
+// content must stop changing. A draft linked to a movement locks that asset.
+// ISSUED → SIGNED on scan upload. CANCELLED is terminal
 // and replaces deletion for forms that already reached ISSUED.
 enum HandoverFormStatus {
   DRAFT
@@ -1217,8 +1218,8 @@ model HandoverForm {
   // moving a location later must not retroactively alter the PDF.
   partySnapshot Json? @map("party_snapshot")
 
-  // Receiver's "Departemen/Divisi". Employees have no department field, so it
-  // is typed on the letter; when empty the PDF leaves a line to fill by hand.
+  // "Departemen/Divisi": the employee's job position when the letter was
+  // saved. Without one the PDF leaves a line to fill by hand.
   department String? @map("department")
 
   purpose String? @map("purpose")
@@ -1234,7 +1235,7 @@ model HandoverForm {
   scanUploadedAt       DateTime? @map("scan_uploaded_at")
   scanUploadedByUserId String?   @map("scan_uploaded_by_user_id") @db.Uuid
 
-  // Stamped the first time the PDF is rendered, which also locks the form.
+  // No longer written: rendering the PDF used to issue the letter.
   pdfGeneratedAt DateTime? @map("pdf_generated_at")
 
   createdByUserId String    @map("created_by_user_id") @db.Uuid

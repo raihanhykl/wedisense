@@ -15,6 +15,7 @@ import {
   downloadHandoverForms,
   generateHandoverFormPdf,
   getSignatoryDefaults,
+  issueHandoverForms,
   listCandidates,
   updateHandoverForm,
 } from '../service.js';
@@ -86,12 +87,11 @@ describe('creating letters', () => {
     const laptop = await assetFor(budi.id);
     const form = await single({
       toUserId: budi.id,
-      department: 'Marketing',
       items: [{ assetId: laptop.id, itemNotes: 'Unit + Charger' }],
       additionalItems: [{ name: 'Mouse', specification: 'Logitech' }, { name: 'Tas Laptop' }],
     });
     expect(form!.formNumber).toMatch(new RegExp(`^001/SPI/WNET/[IVX]+/${year}$`));
-    expect(form!.department).toBe('Marketing');
+    expect(form!.department).toBe('Sales');
     expect(form!.items.map((i) => [i.assetNumber, i.itemType, i.assetName, i.condition])).toEqual([
       [laptop.assetNumber, 'Notebook', 'Laptop X - Unit 2', 'GOOD'],
       [null, 'Mouse', 'Logitech', 'GOOD'],
@@ -200,9 +200,8 @@ describe('who still needs a letter', () => {
     const items = [{ assetId: laptop.id }];
     expect(await lettersOf(a.id)).toEqual([false]);
 
-    const first = await single({ toUserId: a.id, department: 'Finance', items });
+    const first = await single({ toUserId: a.id, items });
     expect(await lettersOf(a.id)).toEqual([true]);
-    expect((await listCandidates()).find((c) => c.id === a.id)?.department).toBe('Finance');
 
     await cancelHandoverForm(first!.id, 'wrong laptop', actor);
     expect(await lettersOf(a.id)).toEqual([false]);
@@ -211,9 +210,9 @@ describe('who still needs a letter', () => {
     await single({ handoverType: 'EMPLOYEE_TO_COMPANY', fromUserId: a.id, items });
     expect(await lettersOf(a.id)).toEqual([false]);
 
+    const handover = { handoverType: 'EMPLOYEE_TO_EMPLOYEE', fromUserId: a.id, toUserId: b.id };
+    await single({ ...handover, items });
     await prisma.asset.update({ where: { id: laptop.id }, data: { assignedToUserId: b.id } });
-    expect(await lettersOf(b.id)).toEqual([false]);
-    await single({ handoverType: 'EMPLOYEE_TO_EMPLOYEE', fromUserId: a.id, toUserId: b.id, items });
     expect(await lettersOf(b.id)).toEqual([true]);
   });
 
@@ -255,15 +254,19 @@ describe('default signatories', () => {
 });
 
 describe('downloading', () => {
-  it('issues the draft and names the file after the employee', async () => {
+  it('names the file after the employee and leaves the draft a draft', async () => {
     const budi = await person('Budi Santoso', '0101');
     const laptop = await assetFor(budi.id);
     const form = await single({ toUserId: budi.id, items: [{ assetId: laptop.id }] });
-    const file = await generateHandoverFormPdf(form!.id, actor);
+    const file = await generateHandoverFormPdf(form!.id);
     expect(file.fileName).toBe('Surat Pernyataan Inventaris - Budi Santoso.pdf');
     expect(file.buffer.subarray(0, 5).toString()).toBe('%PDF-');
-    expect((await prisma.handoverForm.findUnique({ where: { id: form!.id } }))?.status).toBe('ISSUED');
-    // The letter can now back a movement of that asset.
+    expect((await prisma.handoverForm.findUnique({ where: { id: form!.id } }))?.status).toBe('DRAFT');
+    await expect(assertFormCoversAsset(prisma, form!.id, laptop.id)).rejects.toMatchObject({
+      code: 'HANDOVER_FORM_NOT_ISSUED',
+    });
+    // Once issued, the letter can back a movement of that asset.
+    await issueHandoverForms([form!.id], actor);
     await expect(assertFormCoversAsset(prisma, form!.id, laptop.id)).resolves.toBeUndefined();
   });
 
@@ -273,22 +276,21 @@ describe('downloading', () => {
       [a, b].map((p) => ({ toUserId: p.id, additionalItems: [{ name: 'Mouse' }] })),
     );
     const ids = forms.map((f) => f.id);
-    const zip = await downloadHandoverForms(ids, 'zip', actor);
+    const zip = await downloadHandoverForms(ids, 'zip');
     const text = zip.buffer.toString('latin1');
     expect(text).toContain('Surat Pernyataan Inventaris - Budi.pdf');
     expect(text).toContain('Surat Pernyataan Inventaris - Budi (2).pdf');
-    expect(await prisma.handoverForm.count({ where: { status: 'ISSUED' } })).toBe(2);
+    expect(await prisma.handoverForm.count({ where: { status: 'DRAFT' } })).toBe(2);
   });
 
-  it('refuses the whole download when one letter is cancelled, and issues none', async () => {
+  it('refuses the whole download when one letter is cancelled', async () => {
     const [a, b] = [await person('A', '0701'), await person('B', '0702')];
     const forms = await bulk(
       [a, b].map((p) => ({ toUserId: p.id, additionalItems: [{ name: 'Mouse' }] })),
     );
     await cancelHandoverForm(forms[1]!.id, 'mistake', actor);
     await expect(
-      downloadHandoverForms(forms.map((f) => f.id), 'pdf', actor),
+      downloadHandoverForms(forms.map((f) => f.id), 'pdf'),
     ).rejects.toMatchObject({ code: 'HANDOVER_FORM_CANCELLED' });
-    expect(await prisma.handoverForm.count({ where: { status: 'DRAFT' } })).toBe(1);
   });
 });

@@ -28,6 +28,8 @@ export interface AssetListFilters {
   /** Every site in this city, sub-areas included. */
   cityCode?: string;
   assignedToUserId?: string;
+  /** Only assets nobody holds and that can still be handed out. */
+  available?: 'true';
   /** Filter assets to a single product entry. */
   productId?: string;
   /** Phase 17: filter by procurement batch. The frontend uses this to

@@ -11,6 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ChevronDown, FileCheck2, Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
 import AdditionalItemsEditor from "@/components/handover/additional-items-editor";
+import IssueLettersButton from "@/components/handover/issue-letters-button";
 import LetterDownloads from "@/components/handover/letter-downloads";
 import SignatoryFields, {
   NO_SIGNATORIES,
@@ -45,7 +46,6 @@ const FILTERS = [
 
 interface Choice {
   assetIds: string[];
-  department: string;
   additional: AdditionalItem[];
 }
 
@@ -53,7 +53,7 @@ interface Choice {
 function defaultChoice(person: HandoverCandidate): Choice {
   const withoutLetter = person.assets.filter((a) => !a.letter);
   const assets = withoutLetter.length > 0 ? withoutLetter : person.assets;
-  return { assetIds: assets.map((a) => a.id), department: person.department ?? "", additional: [] };
+  return { assetIds: assets.map((a) => a.id), additional: [] };
 }
 
 function BulkLettersContent() {
@@ -164,7 +164,6 @@ function BulkLettersContent() {
         acknowledgedByUserId: signatories.acknowledgedBy || null,
         recipients: choices.map(({ person, choice }) => ({
           toUserId: person.id,
-          department: choice.department.trim() || null,
           items: choice.assetIds.map((assetId) => ({ assetId })),
           additionalItems: additionalItemsPayload([...shared, ...choice.additional]),
         })),
@@ -183,7 +182,7 @@ function BulkLettersContent() {
   };
 
   if (created) {
-    return <CreatedLetters forms={created} onMore={() => setCreated(null)} />;
+    return <CreatedLetters forms={created} onIssued={setCreated} onMore={() => setCreated(null)} />;
   }
 
   return (
@@ -434,20 +433,6 @@ function EmployeeRow({
             </fieldset>
           )}
           <div>
-            <label htmlFor={`dept-${person.id}`} className="mb-1 block text-xs font-semibold">
-              Department / division (optional)
-            </label>
-            <Input
-              id={`dept-${person.id}`}
-              value={choice.department}
-              maxLength={100}
-              placeholder="e.g. Marketing"
-              className="max-w-sm"
-              onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
-              onChange={(e) => onUpdate({ department: e.target.value })}
-            />
-          </div>
-          <div>
             <p className="mb-2 text-xs font-semibold">Additional assets for {person.name} only</p>
             <AdditionalItemsEditor
               compact
@@ -463,12 +448,14 @@ function EmployeeRow({
 
 function CreatedLetters({
   forms,
+  onIssued,
   onMore,
 }: {
   forms: HandoverFormDetail[];
+  onIssued: (forms: HandoverFormDetail[]) => void;
   onMore: () => void;
 }) {
-  const [downloaded, setDownloaded] = useState(false);
+  const isDraft = forms.some((f) => f.status === "DRAFT");
   return (
     <div className="p-4 sm:p-6">
       <Breadcrumb
@@ -484,11 +471,14 @@ function CreatedLetters({
             {forms.length} letter{forms.length === 1 ? "" : "s"} created
           </h1>
           <p className="mb-3 mt-1 text-sm text-green-900">
-            {downloaded
-              ? "The letters are now issued and locked. Print them, collect the signatures, then upload each scan."
-              : "They are drafts until you download them. Open a letter below if you still want to change it."}
+            {isDraft
+              ? "They are drafts. Open a letter below if you still want to change it, then issue them."
+              : "The letters are issued and locked. Print them, collect the signatures, then upload each scan."}
           </p>
-          <LetterDownloads forms={forms} onDownloaded={() => setDownloaded(true)} />
+          <div className="flex flex-wrap gap-2">
+            <IssueLettersButton forms={forms} onIssued={onIssued} />
+            <LetterDownloads forms={forms} />
+          </div>
         </div>
 
         <ul className="divide-y rounded-lg border bg-card">

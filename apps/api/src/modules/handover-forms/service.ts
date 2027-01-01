@@ -25,6 +25,7 @@ import type {
   PartySnapshot,
   PartySnapshotEntry,
   PrismaTransactionClient,
+  TransferLetter,
 } from './types.js';
 
 const RESOURCE_TYPE = 'HandoverForm';
@@ -62,20 +63,14 @@ export async function listCandidates(): Promise<HandoverCandidate[]> {
 
   // Newest first, so the first hit is the current one.
   const latestByAsset = new Map<string, (typeof letters)[number]>();
-  const departmentByUser = new Map<string, string>();
   for (const letter of letters) {
     for (const { assetId } of letter.items) {
       if (assetId && !latestByAsset.has(assetId)) latestByAsset.set(assetId, letter);
-    }
-    const employeeId = letter.toUserId ?? letter.fromUserId;
-    if (employeeId && letter.department && !departmentByUser.has(employeeId)) {
-      departmentByUser.set(employeeId, letter.department);
     }
   }
 
   return people.map(({ assignedAssets, ...person }) => ({
     ...person,
-    department: departmentByUser.get(person.id) ?? null,
     assets: assignedAssets.map(({ product, ...asset }) => {
       // A letter for someone else, or for giving the asset back, says nothing
       // about the person holding it now.
@@ -108,10 +103,16 @@ async function requireForm(id: string, tx?: PrismaTransactionClient) {
   return form;
 }
 
+/** As requireForm, and nobody else can change the letter until `tx` ends. */
+async function requireFormLocked(id: string, tx: PrismaTransactionClient) {
+  await repo.lockForms(tx, [id]);
+  return requireForm(id, tx);
+}
+
 /**
- * Editing is confined to DRAFT. Once the PDF has been generated the number
- * is on paper collecting signatures, so changing the content afterwards
- * would leave the archived scan disagreeing with the database.
+ * Editing is confined to DRAFT. Once issued, the letter is on paper collecting
+ * signatures, so changing the content afterwards would leave the archived scan
+ * disagreeing with the database.
  */
 function assertEditable(status: HandoverFormStatus): void {
   if (status === 'DRAFT') return;
@@ -195,6 +196,59 @@ async function loadReferences(
 }
 
 /**
+ * A letter may only hand over what the giving side really has:
+ *   company → employee   nobody holds the asset (or the receiver already does,
+ *                        when the letter is written after the fact)
+ *   employee → …         the employee handing over holds it
+ * `moved` are assets whose movement is already recorded against this letter;
+ * they are with the receiver by now.
+ */
+function assertHolders(
+  input: Pick<CreateHandoverFormInput, 'handoverType' | 'fromUserId' | 'toUserId'> & {
+    items: Array<{ assetId: string }>;
+  },
+  refs: Pick<References, 'assets' | 'users'>,
+  moved: Set<string> = new Set(),
+): void {
+  for (const { assetId } of input.items) {
+    if (moved.has(assetId)) continue;
+    const asset = refs.assets.get(assetId)!;
+    const holderId = asset.assignedToUserId;
+
+    if (input.handoverType === 'COMPANY_TO_EMPLOYEE') {
+      if (holderId && holderId !== input.toUserId) {
+        throw new AppError(
+          409,
+          'ASSET_HAS_HOLDER',
+          `${asset.assetNumber} is held by ${asset.assignedTo?.name ?? 'someone else'}. Use Employee → Employee, or return it to the company first.`,
+        );
+      }
+      if (asset.status === 'DISPOSED' || asset.status === 'LOST') {
+        throw new AppError(
+          409,
+          'ASSET_NOT_AVAILABLE',
+          `${asset.assetNumber} is ${asset.status.toLowerCase()} and cannot be handed over`,
+        );
+      }
+    } else if (holderId !== input.fromUserId) {
+      const giver = input.fromUserId ? refs.users.get(input.fromUserId)?.name : undefined;
+      throw new AppError(
+        409,
+        'ASSET_NOT_HELD',
+        `${asset.assetNumber} is not held by ${giver ?? 'the employee handing over'}`,
+      );
+    }
+  }
+}
+
+/** The employee the letter is about: whoever returns the assets, else the receiver. */
+function employeeIdOf(
+  input: Pick<CreateHandoverFormInput, 'handoverType' | 'fromUserId' | 'toUserId'>,
+) {
+  return input.handoverType === 'EMPLOYEE_TO_COMPANY' ? input.fromUserId : input.toUserId;
+}
+
+/**
  * Freezes the display details of every party onto the form, so a printed
  * letter keeps naming whoever signed it.
  */
@@ -261,7 +315,8 @@ function buildItemRows(
 }
 
 /** Fields left out of the request stay undefined, which an update leaves alone. */
-function buildFormData(input: CreateHandoverFormInput, snapshot: PartySnapshot) {
+function buildFormData(input: CreateHandoverFormInput, refs: References) {
+  const employeeId = employeeIdOf(input);
   return {
     handoverType: input.handoverType,
     itOfficerUserId: input.itOfficerUserId,
@@ -270,10 +325,11 @@ function buildFormData(input: CreateHandoverFormInput, snapshot: PartySnapshot) 
     acknowledgedByUserId: input.acknowledgedByUserId ?? null,
     fromLocationId: input.fromLocationId,
     toLocationId: input.toLocationId,
-    department: input.department,
+    // Employees have no department field; their job position stands in for it.
+    department: (employeeId && refs.users.get(employeeId)?.jobPosition) || null,
     purpose: input.purpose,
     notes: input.notes,
-    partySnapshot: snapshot as unknown as Prisma.InputJsonValue,
+    partySnapshot: buildPartySnapshot(input, refs) as unknown as Prisma.InputJsonValue,
   };
 }
 
@@ -296,7 +352,7 @@ async function createLetters(
   }));
   await tx.handoverForm.createMany({
     data: letters.map(({ input, id, formNumber }) => ({
-      ...buildFormData(input, buildPartySnapshot(input, refs)),
+      ...buildFormData(input, refs),
       id,
       formNumber,
       handoverDate,
@@ -326,6 +382,7 @@ async function createLetters(
 export async function createHandoverForm(input: CreateHandoverFormInput, userId: string) {
   return prisma.$transaction(async (tx) => {
     const refs = await loadReferences(tx, [input]);
+    assertHolders(input, refs);
     const [id] = await createLetters(tx, [input], refs, userId);
     return repo.findById(id!, tx);
   });
@@ -366,6 +423,48 @@ export async function bulkCreateHandoverForms(input: BulkCreateHandoverFormInput
   return inOrder(ids, forms);
 }
 
+/**
+ * The letter for an asset that is changing hands on its edit page: one already
+ * prepared for this handover, otherwise a new draft. Runs inside the edit's
+ * transaction, before the movement is recorded.
+ */
+export async function letterForTransfer(
+  tx: PrismaTransactionClient,
+  transfer: { assetId: string; fromUserId: string | null; toUserId: string | null },
+  userId: string,
+): Promise<TransferLetter> {
+  const { assetId, fromUserId, toUserId } = transfer;
+  const handoverType = !fromUserId
+    ? 'COMPANY_TO_EMPLOYEE'
+    : toUserId
+      ? 'EMPLOYEE_TO_EMPLOYEE'
+      : 'EMPLOYEE_TO_COMPANY';
+
+  const prepared = await repo.findPreparedLetter(tx, { handoverType, ...transfer });
+  if (prepared) {
+    await repo.lockForms(tx, [prepared.id]);
+    // It may have been cancelled or changed while waiting for the lock.
+    const current = await repo.findPreparedLetter(tx, { handoverType, ...transfer });
+    const form = current?.id === prepared.id ? await repo.findBareById(prepared.id, tx) : null;
+    if (form) return { id: form.id, formNumber: form.formNumber, status: form.status };
+  }
+
+  const { handedOverBy, acknowledgedBy } = await getLetterSettings();
+  const input: CreateHandoverFormInput = {
+    handoverType,
+    itOfficerUserId: handedOverBy?.id ?? userId,
+    acknowledgedByUserId: acknowledgedBy?.id ?? null,
+    fromUserId,
+    toUserId,
+    items: [{ assetId }],
+    additionalItems: [],
+  };
+  const refs = await loadReferences(tx, [input]);
+  const [id] = await createLetters(tx, [input], refs, userId);
+  const form = (await repo.findBareById(id!, tx))!;
+  return { id: form.id, formNumber: form.formNumber, status: form.status };
+}
+
 function inOrder<T extends { id: string }>(ids: string[], forms: T[]): T[] {
   const byId = new Map(forms.map((f) => [f.id, f]));
   return ids.flatMap((id) => byId.get(id) ?? []);
@@ -379,13 +478,32 @@ export async function updateHandoverForm(
   userId: string,
 ) {
   return prisma.$transaction(async (tx) => {
-    const existing = await requireForm(id, tx);
+    const existing = await requireFormLocked(id, tx);
     assertEditable(existing.status);
 
+    // Recorded movements cannot be rewritten, so the letter must keep saying
+    // who gave those assets to whom.
+    const moved = await repo.findMovedAssetIds(tx, id);
+    if (moved.size > 0) {
+      const sameParties =
+        input.handoverType === existing.handoverType &&
+        (input.fromUserId ?? null) === existing.fromUserId &&
+        (input.toUserId ?? null) === existing.toUserId;
+      const listed = new Set(input.items.map((i) => i.assetId));
+      if (!sameParties || [...moved].some((assetId) => !listed.has(assetId))) {
+        throw new AppError(
+          409,
+          'HANDOVER_FORM_IN_USE',
+          'The assets on this letter have already changed hands, so the employees and those assets cannot be changed',
+        );
+      }
+    }
+
     const refs = await loadReferences(tx, [input]);
+    assertHolders(input, refs, moved);
     await tx.handoverForm.update({
       where: { id },
-      data: buildFormData(input, buildPartySnapshot(input, refs)),
+      data: buildFormData(input, refs),
     });
 
     // Items are replaced wholesale rather than diffed: they are a frozen
@@ -421,12 +539,10 @@ export async function updateHandoverForm(
 
 export async function deleteHandoverForm(id: string, userId: string) {
   return prisma.$transaction(async (tx) => {
-    const existing = await requireForm(id, tx);
+    const existing = await requireFormLocked(id, tx);
     assertEditable(existing.status);
 
-    // Belt-and-braces: a DRAFT should never have movements against it, but
-    // deleting the legal record behind a recorded movement must be
-    // impossible regardless of how the form reached this state.
+    // A draft made by editing an asset is the record behind that movement.
     const movementCount = await repo.countMovements(id, tx);
     if (movementCount > 0) {
       throw new AppError(
@@ -450,7 +566,7 @@ export async function deleteHandoverForm(id: string, userId: string) {
 
 export async function cancelHandoverForm(id: string, reason: string, userId: string) {
   return prisma.$transaction(async (tx) => {
-    const existing = await requireForm(id, tx);
+    const existing = await requireFormLocked(id, tx);
 
     if (existing.status === 'CANCELLED') {
       throw new AppError(409, 'HANDOVER_FORM_CANCELLED', 'This form is already cancelled');
@@ -482,6 +598,76 @@ export async function cancelHandoverForm(id: string, reason: string, userId: str
 
     return repo.findById(id, tx);
   });
+}
+
+// ── Issue ───────────────────────────────────────────────────────────────────
+
+/**
+ * Makes drafts final: their content is locked, they can collect signatures, and
+ * the assets they hand over may move again. All are issued, or none.
+ */
+export async function issueHandoverForms(ids: string[], userId: string) {
+  return prisma.$transaction(
+    async (tx) => {
+      await repo.lockForms(tx, ids);
+      const forms = inOrder(ids, await repo.findDetailsByIds(ids, tx));
+      if (forms.length !== ids.length) {
+        throw new AppError(404, 'HANDOVER_FORM_NOT_FOUND', 'One or more letters were not found');
+      }
+      const issued = forms.find((form) => form.status !== 'DRAFT');
+      if (issued) {
+        throw new AppError(
+          409,
+          'HANDOVER_FORM_NOT_DRAFT',
+          `Letter ${issued.formNumber} is not a draft, so it cannot be issued`,
+        );
+      }
+
+      // An asset may have changed hands since the draft was written.
+      const assetIds = forms.flatMap((f) => f.items.flatMap((i) => i.assetId ?? []));
+      const assets = new Map(
+        (await repo.findAssetsByIds(tx, assetIds)).map((asset) => [asset.id, asset]),
+      );
+      for (const form of forms) {
+        const items = form.items.flatMap(({ assetId, assetNumber }) => {
+          if (!assetId) return [];
+          if (!assets.has(assetId)) {
+            throw new AppError(
+              404,
+              'ASSET_NOT_FOUND',
+              `${assetNumber} on letter ${form.formNumber} has been deleted. Remove it from the draft first.`,
+            );
+          }
+          return [{ assetId }];
+        });
+        const users = new Map(
+          (form.fromUserId ? await repo.findUsersByIds(tx, [form.fromUserId]) : []).map((u) => [
+            u.id,
+            u,
+          ]),
+        );
+        const moved = new Set(form.movements.map((m) => m.asset.id));
+        assertHolders({ ...form, items }, { assets, users }, moved);
+      }
+
+      await tx.handoverForm.updateMany({
+        where: { id: { in: ids } },
+        data: { status: 'ISSUED' },
+      });
+      await tx.auditLog.createMany({
+        data: forms.map((form) => ({
+          userId,
+          action: 'UPDATE' as const,
+          resourceType: RESOURCE_TYPE,
+          resourceId: form.id,
+          oldValues: { status: 'DRAFT' },
+          newValues: { status: 'ISSUED', formNumber: form.formNumber },
+        })),
+      });
+      return inOrder(ids, await repo.findDetailsByIds(ids, tx));
+    },
+    { timeout: 30_000 },
+  );
 }
 
 // ── PDF ─────────────────────────────────────────────────────────────────────
@@ -536,31 +722,6 @@ function toLetter(
   };
 }
 
-/**
- * Rendering is what issues a letter: once the PDF is out, the number is on
- * paper collecting signatures, so DRAFT becomes ISSUED and is locked. Called
- * only after the render succeeded, so a failed render locks nothing.
- */
-async function markIssued(forms: repo.HandoverFormDetail[], userId: string): Promise<void> {
-  const drafts = forms.filter((f) => f.status === 'DRAFT');
-  if (drafts.length === 0) return;
-  await prisma.$transaction(async (tx) => {
-    await tx.handoverForm.updateMany({
-      where: { id: { in: drafts.map((f) => f.id) }, status: 'DRAFT' },
-      data: { status: 'ISSUED', pdfGeneratedAt: new Date() },
-    });
-    await tx.auditLog.createMany({
-      data: drafts.map((form) => ({
-        userId,
-        action: 'PRINT' as const,
-        resourceType: RESOURCE_TYPE,
-        resourceId: form.id,
-        newValues: { status: 'ISSUED', formNumber: form.formNumber },
-      })),
-    });
-  });
-}
-
 function assertPrintable(form: { status: HandoverFormStatus; formNumber: string }): void {
   if (form.status !== 'CANCELLED') return;
   throw new AppError(
@@ -581,14 +742,12 @@ export interface HandoverFile {
   contentType: string;
 }
 
-export async function generateHandoverFormPdf(id: string, userId: string): Promise<HandoverFile> {
+export async function generateHandoverFormPdf(id: string): Promise<HandoverFile> {
   const form = await getHandoverForm(id);
   assertPrintable(form);
   const letter = toLetter(form, await letterCompany());
-  const buffer = await renderHandoverLetters([letter]);
-  await markIssued([form], userId);
   return {
-    buffer,
+    buffer: await renderHandoverLetters([letter]),
     fileName: handoverPdfFileName(letter.employee.name),
     contentType: 'application/pdf',
   };
@@ -598,7 +757,6 @@ export async function generateHandoverFormPdf(id: string, userId: string): Promi
 export async function downloadHandoverForms(
   ids: string[],
   format: 'pdf' | 'zip',
-  userId: string,
 ): Promise<HandoverFile> {
   const forms = inOrder(ids, await repo.findDetailsByIds(ids));
   if (forms.length !== ids.length) {
@@ -609,34 +767,31 @@ export async function downloadHandoverForms(
   const company = await letterCompany();
   const letters = forms.map((form) => toLetter(form, company));
   const baseName = `Surat Pernyataan Inventaris - ${letters.length} karyawan`;
-  let file: HandoverFile;
   if (format === 'pdf') {
-    file = {
+    return {
       buffer: await renderHandoverLetters(letters),
       fileName: `${baseName}.pdf`,
       contentType: 'application/pdf',
     };
-  } else {
-    const entries = [];
-    const used = new Set<string>();
-    for (const letter of letters) {
-      // Two letters for one person, or two people with one name.
-      const name = handoverPdfFileName(letter.employee.name);
-      let unique = name;
-      for (let n = 2; used.has(unique.toLowerCase()); n++) {
-        unique = name.replace(/\.pdf$/, ` (${n}).pdf`);
-      }
-      used.add(unique.toLowerCase());
-      entries.push({ name: unique, data: await renderHandoverLetters([letter]) });
-    }
-    file = {
-      buffer: createZip(entries),
-      fileName: `${baseName}.zip`,
-      contentType: 'application/zip',
-    };
   }
-  await markIssued(forms, userId);
-  return file;
+
+  const entries = [];
+  const used = new Set<string>();
+  for (const letter of letters) {
+    // Two letters for one person, or two people with one name.
+    const name = handoverPdfFileName(letter.employee.name);
+    let unique = name;
+    for (let n = 2; used.has(unique.toLowerCase()); n++) {
+      unique = name.replace(/\.pdf$/, ` (${n}).pdf`);
+    }
+    used.add(unique.toLowerCase());
+    entries.push({ name: unique, data: await renderHandoverLetters([letter]) });
+  }
+  return {
+    buffer: createZip(entries),
+    fileName: `${baseName}.zip`,
+    contentType: 'application/zip',
+  };
 }
 
 /**
@@ -686,7 +841,7 @@ export async function attachSignedScan(
     throw new AppError(
       409,
       'HANDOVER_FORM_NOT_ISSUED',
-      'Generate and print the PDF before uploading a signed scan',
+      'Issue the letter before uploading a signed scan',
     );
   }
   if (existing.status === 'CANCELLED') {
@@ -802,7 +957,27 @@ export async function deleteSignedScan(id: string, userId: string) {
   });
 }
 
-// ── Cross-module guard (used by the movements service) ──────────────────────
+// ── Cross-module guards (used by the movements and assets services) ─────────
+
+/**
+ * An asset stays put until the letter for its last handover is issued. Call
+ * inside the transaction that moves it, before reading the asset: the lock also
+ * makes two people moving the same asset take turns.
+ */
+export async function lockAssetsForMovement(
+  tx: PrismaTransactionClient,
+  assetIds: string[],
+): Promise<void> {
+  await repo.lockAssets(tx, assetIds);
+  const waiting = await repo.findMovementAwaitingLetter(tx, assetIds);
+  if (waiting) {
+    throw new AppError(
+      409,
+      'ASSET_AWAITING_LETTER',
+      `${waiting.asset.assetNumber} is locked: letter ${waiting.handoverForm!.formNumber} is still a draft. Issue the letter first.`,
+    );
+  }
+}
 
 /**
  * Validates that a movement may cite this form, and that the asset being
@@ -833,7 +1008,7 @@ export async function assertFormCoversAsset(
     throw new AppError(
       400,
       'HANDOVER_FORM_NOT_ISSUED',
-      'This handover form has not been issued yet — generate its PDF first',
+      'This handover form has not been issued yet',
     );
   }
 

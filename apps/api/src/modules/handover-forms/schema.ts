@@ -43,7 +43,6 @@ const baseHandoverFormSchema = z.object({
   acknowledgedByUserId: z.string().uuid().nullable().optional(),
   fromLocationId: z.string().uuid().nullable().optional(),
   toLocationId: z.string().uuid().nullable().optional(),
-  department: optionalText(100),
   purpose: z.string().trim().max(500).nullable().optional(),
   notes: z.string().trim().max(2000).nullable().optional(),
   items: itemsField,
@@ -173,7 +172,6 @@ export const bulkCreateHandoverFormSchema = z
       .array(
         z.object({
           toUserId: z.string().uuid(),
-          department: optionalText(100),
           items: itemsField,
           additionalItems: additionalItemsField,
         }),
@@ -203,12 +201,16 @@ export const bulkCreateHandoverFormSchema = z
     });
   });
 
+const letterIdsField = z
+  .array(z.string().uuid())
+  .min(1)
+  .max(MAX_BULK_LETTERS)
+  .transform((ids) => [...new Set(ids)]);
+
+export const issueHandoverFormsSchema = z.object({ ids: letterIdsField });
+
 export const downloadHandoverFormsSchema = z.object({
-  ids: z
-    .array(z.string().uuid())
-    .min(1)
-    .max(MAX_BULK_LETTERS)
-    .transform((ids) => [...new Set(ids)]),
+  ids: letterIdsField,
   /** One PDF with every letter (to print), or a ZIP with one PDF per letter. */
   format: z.enum(['pdf', 'zip']),
 });

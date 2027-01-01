@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import ProtectedRoute from "@/components/shared/protected-route";
+import IssueLettersButton from "@/components/handover/issue-letters-button";
 import Breadcrumb from "@/components/shared/breadcrumb";
 import FileDropzone from "@/components/shared/file-dropzone";
 import { Dialog, DialogTitle } from "@/components/ui/dialog";
@@ -94,23 +95,18 @@ function HandoverFormDetailContent() {
   }, [fetchForm]);
 
   const loadPdf = useCallback(
-    async (options: { silent?: boolean } = {}) => {
+    async () => {
       setPdfLoading(true);
       try {
         const blob = await apiGetBlob(`/api/handover-forms/${id}/pdf`);
         setPdfUrl(trackObjectUrl(URL.createObjectURL(blob)));
-        // The first render flips DRAFT → ISSUED server-side, so refresh the
-        // record to keep the status badge and action buttons honest.
-        await fetchForm();
       } catch (err) {
-        if (!options.silent) {
-          toast.error(getApiErrorMessage(err, "Failed to generate the PDF"));
-        }
+        toast.error(getApiErrorMessage(err, "Failed to generate the PDF"));
       } finally {
         setPdfLoading(false);
       }
     },
-    [id, fetchForm],
+    [id],
   );
 
   const downloadPdf = async () => {
@@ -118,7 +114,6 @@ function HandoverFormDetailContent() {
     try {
       const blob = await apiGetBlob(`/api/handover-forms/${id}/pdf`);
       saveBlob(blob, letterFileName(form));
-      await fetchForm();
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to download the PDF"));
     }
@@ -253,14 +248,16 @@ function HandoverFormDetailContent() {
                 <Pencil className="h-4 w-4" />
                 Edit
               </Link>
-              <button
-                type="button"
-                onClick={deleteDraft}
-                className="inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
-              >
-                <Trash2 className="h-4 w-4" />
-                Delete draft
-              </button>
+              {form.movements.length === 0 && (
+                <button
+                  type="button"
+                  onClick={deleteDraft}
+                  className="inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Delete draft
+                </button>
+              )}
             </>
           )}
           {canUpdate && form.status !== "CANCELLED" && form._count.movements === 0 && !editable && (
@@ -283,10 +280,22 @@ function HandoverFormDetailContent() {
               Download PDF
             </button>
           )}
+          <IssueLettersButton forms={[form]} onIssued={([issued]) => issued && setForm(issued)} />
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      {form.status === "DRAFT" && form.movements.length > 0 && (
+        <p
+          role="status"
+          className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        >
+          {form.movements.map((m) => m.asset.assetNumber).join(", ")}{" "}
+          {form.movements.length === 1 ? "has" : "have"} already changed hands and cannot move again
+          until you issue this letter.
+        </p>
+      )}
+
+      <div className="grid gap-6 [&>*]:min-w-0 lg:grid-cols-2">
         {/* ── Left: details ── */}
         <div className="space-y-4">
           <section className="rounded-lg border bg-card p-4">
@@ -470,12 +479,6 @@ function HandoverFormDetailContent() {
               </div>
             </div>
 
-            {form.status === "DRAFT" && (
-              <p className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                Generating the preview issues the letter: it can no longer be edited.
-              </p>
-            )}
-
             {pdfUrl ? (
               <button
                 type="button"
@@ -543,7 +546,7 @@ function HandoverFormDetailContent() {
               <p className="rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
                 {form.status === "CANCELLED"
                   ? "This letter was cancelled, so no scan can be attached."
-                  : "Generate and print the PDF first; a scan can only be attached once the letter has been issued."}
+                  : "Issue the letter first; a scan can only be attached to an issued letter."}
               </p>
             ) : !canUpdate ? (
               <p className="text-xs text-muted-foreground">

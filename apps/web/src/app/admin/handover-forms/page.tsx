@@ -6,6 +6,7 @@ import { FileCheck2, Loader2, Plus, Search, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import ProtectedRoute from "@/components/shared/protected-route";
 import Breadcrumb from "@/components/shared/breadcrumb";
+import IssueLettersButton from "@/components/handover/issue-letters-button";
 import LetterDownloads from "@/components/handover/letter-downloads";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -90,7 +91,6 @@ function HandoverFormsContent() {
   }, [fetchForms]);
 
   const selectedForms = Object.values(selected);
-  const drafts = selectedForms.filter((f) => f.status === "DRAFT").length;
   const selectable = forms.filter((f) => f.status !== "CANCELLED");
   const select = (rows: HandoverFormListItem[], on: boolean) =>
     setSelected((prev) => {
@@ -113,7 +113,7 @@ function HandoverFormsContent() {
           <h1 className="text-2xl font-bold tracking-tight">Handover Forms</h1>
           <p className="text-sm text-muted-foreground">
             Surat Pernyataan Inventaris: the signed letter for assets an employee
-            receives or returns. Create it, print the PDF, collect the
+            receives or returns. Create it, issue it, print the PDF, collect the
             signatures, then upload the scan.
           </p>
         </div>
@@ -176,12 +176,15 @@ function HandoverFormsContent() {
       {selectedForms.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-2">
           <span className="text-sm font-medium">{selectedForms.length} selected</span>
-          <LetterDownloads forms={selectedForms} onDownloaded={() => void fetchForms()} />
-          {drafts > 0 && (
-            <span className="text-xs text-muted-foreground">
-              Downloading locks {drafts} draft{drafts === 1 ? "" : "s"}.
-            </span>
-          )}
+          <IssueLettersButton
+            forms={selectedForms}
+            onIssued={(issued) => {
+              // Still selected, ready to be downloaded.
+              select(issued, true);
+              void fetchForms();
+            }}
+          />
+          <LetterDownloads forms={selectedForms} />
           <button
             type="button"
             onClick={() => setSelected({})}

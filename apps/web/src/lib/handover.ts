@@ -1,6 +1,8 @@
-import { apiGet, apiPostBlob } from "@/lib/api";
+import { apiGet, apiPost, apiPostBlob } from "@/lib/api";
 import type {
+  AssetDetail,
   HandoverCandidate,
+  HandoverFormDetail,
   HandoverFormListItem,
   HandoverFormStatus,
   HandoverSignatoryDefaults,
@@ -37,8 +39,8 @@ export const HANDOVER_STATUS_LABELS: Record<HandoverFormStatus, string> = {
  * has to guess why a form suddenly stopped being editable.
  */
 export const HANDOVER_STATUS_HINTS: Record<HandoverFormStatus, string> = {
-  DRAFT: "Still editable. Downloading the PDF locks it.",
-  ISSUED: "PDF generated and locked. Print it, collect the signatures, then upload the scan.",
+  DRAFT: "Still editable, and previewing it changes nothing. Issue it when the content is right.",
+  ISSUED: "Final and locked. Print it, collect the signatures, then upload the scan.",
   SIGNED: "Signed scan on file. Ready to be cited by asset movements.",
   CANCELLED: "Cancelled. It can no longer be used for movements.",
 };
@@ -140,6 +142,11 @@ export function additionalItemsError(items: AdditionalItem[]): string | null {
     : null;
 }
 
+/** The draft that keeps this asset from moving again, if there is one. */
+export function draftLockingAsset(asset: Pick<AssetDetail, "movements">) {
+  return asset.movements.find((m) => m.handoverForm?.status === "DRAFT")?.handoverForm ?? null;
+}
+
 // ── Requests ───────────────────────────────────────────────────────────
 
 export const handoverKeys = {
@@ -152,6 +159,9 @@ export const fetchHandoverCandidates = () =>
 
 export const fetchHandoverSignatories = () =>
   apiGet<HandoverSignatoryDefaults>("/api/handover-forms/signatories");
+
+export const issueLetters = (ids: string[]) =>
+  apiPost<HandoverFormDetail[]>("/api/handover-forms/issue", { ids });
 
 /** "Surat Pernyataan Inventaris - Nama Karyawan.pdf" */
 export function letterFileName(form: Pick<HandoverFormListItem, "toUser" | "fromUser">): string {

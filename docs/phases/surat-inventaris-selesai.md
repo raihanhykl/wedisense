@@ -10,10 +10,32 @@
 - Tabel memuat **Asset Number**.
 - Tanggal surat = tanggal pembuatan (WIB), tidak bisa diisi manual.
 - **Additional assets**: barang yang tidak tercatat di AMS (mouse, charger, tas, dan lain-lain).
-- Departemen/divisi opsional. Kosong = garis titik-titik di surat. Isian terakhir untuk
-  karyawan itu diingat.
+- Departemen/divisi diisi dengan job position karyawan. Kalau belum ada, surat mencetak
+  garis titik-titik.
 - Penanda tangan default diatur di **Settings → Company** dan bisa diganti per surat.
-- Surat bisa diedit selama masih draft. Mengunduh atau membuka preview PDF menguncinya.
+- Surat bisa diedit selama masih draft. Preview dan unduh PDF tidak mengubah status.
+  Tombol **Issue** yang mengunci isi surat.
+
+### Aset yang boleh masuk surat
+
+Aturan ini diperiksa server saat surat dibuat, diedit, dan di-issue.
+
+| Jenis | Aset yang boleh dipilih |
+|---|---|
+| Company → Employee | yang belum ada pemegangnya, atau sudah dipegang penerima itu sendiri (surat susulan) |
+| Employee → Employee, Employee → Company | hanya yang dipegang karyawan yang menyerahkan |
+
+### Surat otomatis dari edit aset
+
+Mengganti **Assigned To** di halaman edit aset mencatat movement sekaligus membuat draft
+surat (jenisnya mengikuti perubahan). Kalau surat untuk serah terima itu sudah dibuat
+lebih dulu, surat itu yang dipakai. Nomor suratnya tampil di Recent Movements.
+
+Selama surat masih draft, aset tidak bisa dipindahkan lewat jalur mana pun: edit aset,
+aksi massal, maupun modul Movements. Karyawan dan aset yang sudah berpindah di draft
+tersebut tidak bisa diubah, dan draft-nya tidak bisa dihapus.
+
+Assign massal dari daftar aset dan modul Movements tidak membuat surat otomatis.
 
 ### Buat banyak surat sekaligus
 

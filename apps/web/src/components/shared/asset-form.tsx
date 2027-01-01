@@ -64,6 +64,8 @@ interface AssetFormProps {
    *  Pass them here so UserPicker can display their name even though they
    *  won't appear in the active-users list. */
   currentAssignee?: { id: string; name: string } | null;
+  /** Why the holder and location cannot be changed right now. */
+  moveLock?: React.ReactNode;
   onSubmit: (data: AssetFormData) => Promise<void>;
   submitLabel: string;
 }
@@ -76,6 +78,7 @@ export default function AssetForm({
   defaultValues,
   defaultProductLabel,
   currentAssignee,
+  moveLock,
   onSubmit,
   submitLabel,
 }: AssetFormProps) {
@@ -159,6 +162,14 @@ export default function AssetForm({
       {/* Product & Basic */}
       <fieldset className="min-w-0 rounded-lg border bg-card p-5">
         <legend className="px-2 text-lg font-semibold">Basic Info</legend>
+        {moveLock && (
+          <div
+            role="status"
+            className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          >
+            {moveLock}
+          </div>
+        )}
         <div className="mt-4 grid gap-4 [&>*]:min-w-0 sm:grid-cols-2">
           {/* Product picker */}
           <div>
@@ -217,6 +228,7 @@ export default function AssetForm({
                 value={field.value}
                 onChange={field.onChange}
                 error={errors.locationId?.message}
+                disabled={Boolean(moveLock)}
               />
             )}
           />
@@ -235,6 +247,7 @@ export default function AssetForm({
                   value={field.value ?? ""}
                   onValueChange={field.onChange}
                   noneLabel="-- Unassigned --"
+                  disabled={Boolean(moveLock)}
                   current={currentAssignee}
                 />
               )}

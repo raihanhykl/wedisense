@@ -20,6 +20,7 @@ import {
   resolveAssetFinancials,
   type BatchFinancialDefaults,
 } from '../../utils/asset-financials.js';
+import { letterForTransfer, lockAssetsForMovement } from '../handover-forms/service.js';
 import type { CreateAssetInput, UpdateAssetInput } from './schema.js';
 import type { AssetListFilters, AssetSortField, PrismaTransactionClient } from './types.js';
 import type { PaginationQuery } from '@wedisense/shared';
@@ -119,6 +120,10 @@ function buildWhereClause(
 
   if (filters.assignedToUserId) {
     where.assignedToUserId = filters.assignedToUserId;
+  }
+
+  if (filters.available) {
+    where.AND = [{ assignedToUserId: null, status: { notIn: ['DISPOSED', 'LOST'] } }];
   }
 
   // Direct FK filter — composes with the categoryId relation filter above
@@ -658,6 +663,29 @@ const MOVEMENT_ONLY_STATUS_TRANSITIONS: Record<string, string> = {
   IDLE: 'Use POST /api/movements (UNASSIGNMENT / LOAN_RETURN / RETURN_FROM_MAINTENANCE) to set this status.',
 };
 
+/**
+ * Every move starts here: waits its turn, refuses an asset whose last letter is
+ * still a draft, and refuses to work from a holder or location that someone
+ * else has changed in the meantime.
+ */
+async function claimForMovement(
+  tx: PrismaTransactionClient,
+  seen: { id: string; assignedToUserId: string | null; locationId: string },
+): Promise<void> {
+  await lockAssetsForMovement(tx, [seen.id]);
+  const now = await tx.asset.findUnique({
+    where: { id: seen.id },
+    select: { assignedToUserId: true, locationId: true },
+  });
+  if (now?.assignedToUserId !== seen.assignedToUserId || now?.locationId !== seen.locationId) {
+    throw new AppError(
+      409,
+      'ASSET_CHANGED',
+      'Someone else just moved this asset. Reload the page and try again.',
+    );
+  }
+}
+
 export async function updateAsset(id: string, input: UpdateAssetInput, userId: string) {
   const existing = await repo.findById(id);
   if (!existing) {
@@ -770,6 +798,10 @@ export async function updateAsset(id: string, input: UpdateAssetInput, userId: s
   }
 
   return prisma.$transaction(async (tx) => {
+    if (locationChanging || userChanging) {
+      await claimForMovement(tx as PrismaTransactionClient, existing);
+    }
+
     // If the serial is changing, free up any soft-deleted asset that still
     // holds the new value so the UNIQUE constraint doesn't reject us.
     if (input.serialNumber && input.serialNumber !== existing.serialNumber) {
@@ -798,6 +830,19 @@ export async function updateAsset(id: string, input: UpdateAssetInput, userId: s
       });
     }
 
+    // Every change of holder gets its letter, as a draft to check and issue.
+    const handoverForm = userChanging
+      ? await letterForTransfer(
+          tx as PrismaTransactionClient,
+          {
+            assetId: id,
+            fromUserId: existing.assignedToUserId,
+            toUserId: input.assignedToUserId ?? null,
+          },
+          userId,
+        )
+      : null;
+
     if (isAssign) {
       await repo.createMovementInTransaction(tx as PrismaTransactionClient, {
         referenceNumber: generateMovementRef(),
@@ -810,6 +855,7 @@ export async function updateAsset(id: string, input: UpdateAssetInput, userId: s
         toUser: { connect: { id: input.assignedToUserId! } },
         performedBy: { connect: { id: userId } },
         notes: 'Assignment via asset edit',
+        handoverForm: { connect: { id: handoverForm!.id } },
       });
     } else if (isUnassign) {
       await repo.createMovementInTransaction(tx as PrismaTransactionClient, {
@@ -822,6 +868,7 @@ export async function updateAsset(id: string, input: UpdateAssetInput, userId: s
         }),
         performedBy: { connect: { id: userId } },
         notes: 'Unassignment via asset edit',
+        handoverForm: { connect: { id: handoverForm!.id } },
       });
     }
 
@@ -846,7 +893,7 @@ export async function updateAsset(id: string, input: UpdateAssetInput, userId: s
       });
     }
 
-    return updated;
+    return { ...updated, handoverForm };
   });
 }
 
@@ -1027,6 +1074,7 @@ export async function bulkMoveAssets(
       }
 
       await prisma.$transaction(async (tx) => {
+        await claimForMovement(tx as PrismaTransactionClient, existing);
         await repo.update(
           assetId,
           { location: { connect: { id: toLocationId } } },
@@ -1105,6 +1153,7 @@ export async function bulkAssignAssets(
       }
 
       await prisma.$transaction(async (tx) => {
+        await claimForMovement(tx as PrismaTransactionClient, existing);
         const updateData: Prisma.AssetUpdateInput = {};
         if (toUserId === null) {
           updateData.assignedTo = { disconnect: true };
