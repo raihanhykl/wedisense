@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, MoveRight, Trash2, X } from "lucide-react";
+import { ArrowRight, MoveRight, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { apiPost } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { cn } from "@/lib/utils";
 import type { LocationRef } from "@/types/admin";
 import { locationLabel } from "@/lib/location-tree";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import LocationTreePicker, { ASSET_LEVELS } from "@/components/shared/location-tree-picker";
 
 export interface BatchAsset {
@@ -48,8 +49,6 @@ export default function BatchActionSheet({
   const [targetLocationId, setTargetLocationId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  if (!open) return null;
-
   const handleClose = () => {
     setView("menu");
     setTargetLocationId(null);
@@ -83,6 +82,8 @@ export default function BatchActionSheet({
       } else {
         toast.success(summary);
       }
+      setView("menu");
+      setTargetLocationId(null);
       onCommitted();
     } catch (e) {
       toast.error(getApiErrorMessage(e, "Bulk move failed"));
@@ -92,29 +93,14 @@ export default function BatchActionSheet({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="batch-sheet-title"
-    >
-      <div className="fixed inset-0 bg-black/50" onClick={handleClose} />
-
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-md flex-col rounded-t-lg border bg-card shadow-lg sm:rounded-lg">
-        <header className="flex items-center justify-between border-b px-5 py-3">
-          <h2 id="batch-sheet-title" className="text-base font-semibold">
+    <Dialog open={open} onOpenChange={(next) => !next && !submitting && handleClose()}>
+      <DialogContent className="flex max-h-[90dvh] flex-col">
+        <header className="border-b px-5 py-3">
+          <DialogTitle>
             {view === "menu"
               ? `Batch · ${assets.length} item${assets.length === 1 ? "" : "s"}`
               : "Move to location"}
-          </h2>
-          <button
-            type="button"
-            onClick={handleClose}
-            aria-label="Close"
-            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          </DialogTitle>
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
@@ -217,8 +203,8 @@ export default function BatchActionSheet({
             </button>
           )}
         </footer>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

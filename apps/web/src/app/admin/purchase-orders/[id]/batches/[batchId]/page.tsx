@@ -26,6 +26,15 @@ import { usePermission } from "@/hooks/use-permission";
 import { cn, formatCurrency } from "@/lib/utils";
 import { ProcurementBatchStatusBadge } from "@/components/shared/procurement-status-badge";
 import Breadcrumb from "@/components/shared/breadcrumb";
+import { Input, Textarea } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
+import UserPicker from "@/components/shared/user-picker";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import type {
   BatchItemRow,
   ProcurementBatchDetail,
@@ -75,35 +84,26 @@ function ModalShell({
   title,
   description,
   onClose,
+  busy,
   children,
 }: {
   title: string;
   description?: string;
   onClose: () => void;
+  busy?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-xl rounded-lg bg-card p-5 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 className="text-lg font-semibold">{title}</h2>
+    <Dialog open={true} onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
+      <DialogContent className="max-w-xl p-5">
+        <DialogTitle>{title}</DialogTitle>
         {description && (
           <p className="mt-1 text-sm text-muted-foreground">{description}</p>
         )}
         <div className="mt-4">{children}</div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
-}
-
-interface UserOption {
-  id: string;
-  name: string;
 }
 
 // ── Receive dialog ────────────────────────────────────────────────────
@@ -112,12 +112,10 @@ function ReceiveDialog({
   batch,
   onClose,
   onDone,
-  users,
 }: {
   batch: ProcurementBatchDetail;
   onClose: () => void;
   onDone: (next: ProcurementBatchDetail) => void;
-  users: UserOption[];
 }) {
   const [form, setForm] = useState({
     bastNumber: batch.bastNumber ?? "",
@@ -173,49 +171,47 @@ function ReceiveDialog({
       title="Mark batch as Received"
       description="Records the BAST hand-over. Requires BAST number, BAST date, and at least one signatory."
       onClose={onClose}
+      busy={busy}
     >
       <div className="grid gap-3 md:grid-cols-2">
         <div className="md:col-span-2">
           <label className="block text-sm font-medium">
             BAST number <span className="text-red-600">*</span>
           </label>
-          <input
-            type="text"
+          <Input
             value={form.bastNumber}
             onChange={(e) => setForm((f) => ({ ...f, bastNumber: e.target.value }))}
-            className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+            className="mt-1"
           />
         </div>
         <div>
           <label className="block text-sm font-medium">
             BAST date <span className="text-red-600">*</span>
           </label>
-          <input
-            type="date"
+          <DatePicker
             value={form.bastDate}
-            onChange={(e) => setForm((f) => ({ ...f, bastDate: e.target.value }))}
-            className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+            onValueChange={(v) => setForm((f) => ({ ...f, bastDate: v }))}
+            className="mt-1"
+            aria-label="BAST date"
           />
         </div>
         <div>
           <label className="block text-sm font-medium">Received date</label>
-          <input
-            type="date"
+          <DatePicker
             value={form.receivedDate}
-            onChange={(e) =>
-              setForm((f) => ({ ...f, receivedDate: e.target.value }))
-            }
-            className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+            onValueChange={(v) => setForm((f) => ({ ...f, receivedDate: v }))}
+            className="mt-1"
+            aria-label="Received date"
           />
         </div>
         <div className="md:col-span-2">
           <label className="block text-sm font-medium">BAST document URL</label>
-          <input
+          <Input
             type="url"
             value={form.bastUrl}
             onChange={(e) => setForm((f) => ({ ...f, bastUrl: e.target.value }))}
             placeholder="https://…"
-            className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+            className="mt-1"
           />
         </div>
 
@@ -229,41 +225,34 @@ function ReceiveDialog({
           <div className="mt-3 grid gap-3 md:grid-cols-2">
             <div>
               <label className="block text-sm font-medium">Internal user</label>
-              <select
+              <UserPicker
                 value={receivedByUserId}
-                onChange={(e) => setReceivedByUserId(e.target.value)}
-                className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
-              >
-                <option value="">— Select user —</option>
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setReceivedByUserId}
+                noneLabel="No internal user"
+                className="mt-1"
+                aria-label="Internal user"
+              />
             </div>
             <div>
               <label className="block text-sm font-medium">External name</label>
-              <input
-                type="text"
+              <Input
                 value={form.receivedByName}
                 onChange={(e) =>
                   setForm((f) => ({ ...f, receivedByName: e.target.value }))
                 }
                 placeholder="e.g. Pak Budi (PT XYZ)"
-                className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+                className="mt-1"
               />
             </div>
             <div className="md:col-span-2">
               <label className="block text-sm font-medium">Position / title</label>
-              <input
-                type="text"
+              <Input
                 value={form.receivedByPosition}
                 onChange={(e) =>
                   setForm((f) => ({ ...f, receivedByPosition: e.target.value }))
                 }
                 placeholder="Optional"
-                className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+                className="mt-1"
               />
             </div>
           </div>
@@ -366,65 +355,60 @@ function CompleteDialog({
       title="Complete batch"
       description="Records invoice + tax invoice. After Complete, only notes and attachments are editable."
       onClose={onClose}
+      busy={busy}
     >
       <div className="grid gap-3 md:grid-cols-2">
         <div>
           <label className="block text-sm font-medium">
             Invoice number <span className="text-red-600">*</span>
           </label>
-          <input
-            type="text"
+          <Input
             value={form.invoiceNumber}
             onChange={(e) =>
               setForm((f) => ({ ...f, invoiceNumber: e.target.value }))
             }
-            className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+            className="mt-1"
           />
         </div>
         <div>
           <label className="block text-sm font-medium">
             Invoice date <span className="text-red-600">*</span>
           </label>
-          <input
-            type="date"
+          <DatePicker
             value={form.invoiceDate}
-            onChange={(e) =>
-              setForm((f) => ({ ...f, invoiceDate: e.target.value }))
-            }
-            className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+            onValueChange={(v) => setForm((f) => ({ ...f, invoiceDate: v }))}
+            className="mt-1"
+            aria-label="Invoice date"
           />
         </div>
         <div className="md:col-span-2">
           <label className="block text-sm font-medium">Invoice document URL</label>
-          <input
+          <Input
             type="url"
             value={form.invoiceUrl}
             onChange={(e) => setForm((f) => ({ ...f, invoiceUrl: e.target.value }))}
             placeholder="https://…"
-            className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+            className="mt-1"
           />
         </div>
         <div>
           <label className="block text-sm font-medium">Faktur Pajak number</label>
-          <input
-            type="text"
+          <Input
             value={form.taxInvoiceNumber}
             onChange={(e) =>
               setForm((f) => ({ ...f, taxInvoiceNumber: e.target.value }))
             }
             placeholder="Optional"
-            className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+            className="mt-1"
           />
         </div>
         <div>
           <label className="block text-sm font-medium">Faktur Pajak date</label>
-          <input
-            type="date"
+          <DatePicker
             value={form.taxInvoiceDate}
-            onChange={(e) =>
-              setForm((f) => ({ ...f, taxInvoiceDate: e.target.value }))
-            }
-            className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+            onValueChange={(v) => setForm((f) => ({ ...f, taxInvoiceDate: v }))}
+            className="mt-1"
+            aria-label="Faktur Pajak date"
           />
         </div>
       </div>
@@ -478,16 +462,17 @@ function CancelDialog({
       title="Cancel batch"
       description="A cancelled batch is excluded from the parent PO's status calculation."
       onClose={onClose}
+      busy={busy}
     >
       <label className="block text-sm font-medium">
         Reason <span className="text-red-600">*</span>
       </label>
-      <textarea
+      <Textarea
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         onBlur={() => setTouched(true)}
         rows={3}
-        className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+        className="mt-1"
         placeholder="Min. 5 characters."
       />
       {touched && !valid && (
@@ -537,7 +522,6 @@ export default function BatchDetailPage() {
   const [batch, setBatch] = useState<ProcurementBatchDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [users, setUsers] = useState<UserOption[]>([]);
 
   const [openDialog, setOpenDialog] = useState<
     null | "receive" | "complete" | "cancel"
@@ -566,27 +550,6 @@ export default function BatchDetailPage() {
   useEffect(() => {
     void fetchBatch();
   }, [fetchBatch]);
-
-  // Load active users for the signatory picker.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        // Unpaginated active-employee feed (already filtered to ACTIVE).
-        const rows = await apiGet<Array<{ id: string; name: string }>>(
-          "/api/users/options",
-        );
-        if (!cancelled) {
-          setUsers(rows.map((u) => ({ id: u.id, name: u.name })));
-        }
-      } catch {
-        /* optional */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   // Gap-filler: copy purchase date / unit price / vendor / invoice from
   // this batch + PO onto linked assets that still have those fields
@@ -650,10 +613,13 @@ export default function BatchDetailPage() {
 
   const handleDelete = async () => {
     if (!batch || !poId) return;
-    if (
-      !window.confirm(`Delete batch ${batch.batchNumber}? This cannot be undone.`)
-    )
-      return;
+    const confirmed = await confirmDialog({
+      title: "Delete batch",
+      description: `Delete batch ${batch.batchNumber}? This cannot be undone.`,
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!confirmed) return;
     setBusyAction("delete");
     setActionError(null);
     try {
@@ -1058,7 +1024,6 @@ export default function BatchDetailPage() {
       {openDialog === "receive" && (
         <ReceiveDialog
           batch={batch}
-          users={users}
           onClose={() => setOpenDialog(null)}
           onDone={(next) => setBatch(next)}
         />

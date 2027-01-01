@@ -8,9 +8,10 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { apiPost, apiPut } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
-import { cn } from "@/lib/utils";
 import { useAssetCategories } from "@/hooks/use-reference-data";
 import CategoryTreePicker from "@/components/shared/category-tree-picker";
+import { Input, Textarea } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { ProductListItem } from "@/types/admin";
 
 // Product create / edit dialog — used by the /admin/products management page.
@@ -54,6 +55,9 @@ export interface ProductFormDialogProps {
   /** Pass an existing product to switch the dialog into edit mode. */
   editingProduct?: ProductListItem | null;
 }
+
+const labelClass = "mb-1 block text-sm font-medium";
+const errorClass = "mt-1 text-xs text-destructive";
 
 export default function ProductFormDialog({
   open,
@@ -149,40 +153,33 @@ export default function ProductFormDialog({
     }
   });
 
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} aria-hidden />
-
-      <div className="relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border bg-card p-6 shadow-lg">
-        <h2 className="mb-4 text-lg font-semibold">
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-lg space-y-4 p-6">
+        <DialogTitle>
           {isEditing ? "Edit product" : "New product"}
-        </h2>
+        </DialogTitle>
 
         <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
           {/* Name */}
           <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="pf-name">
+            <label className={labelClass} htmlFor="pf-name">
               Name <span className="text-destructive">*</span>
             </label>
-            <input
+            <Input
               id="pf-name"
               {...register("name")}
               autoFocus
-              className={cn(
-                "w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50",
-                errors.name && "border-destructive",
-              )}
+              className={errors.name ? "border-destructive" : undefined}
             />
             {errors.name && (
-              <p className="mt-1 text-xs text-destructive">{errors.name.message}</p>
+              <p className={errorClass}>{errors.name.message}</p>
             )}
           </div>
 
           {/* Category */}
           <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="pf-cat">
+            <label className={labelClass} htmlFor="pf-cat">
               Category <span className="text-destructive">*</span>
             </label>
             <CategoryTreePicker
@@ -200,83 +197,68 @@ export default function ProductFormDialog({
               clearLabel="-- Select category --"
             />
             {errors.categoryId && (
-              <p className="mt-1 text-xs text-destructive">{errors.categoryId.message}</p>
+              <p className={errorClass}>{errors.categoryId.message}</p>
             )}
           </div>
 
           {/* Brand + Model */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-sm font-medium" htmlFor="pf-brand">
+              <label className={labelClass} htmlFor="pf-brand">
                 Brand
               </label>
-              <input
-                id="pf-brand"
-                {...register("brand")}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
-              />
+              <Input id="pf-brand" {...register("brand")} />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium" htmlFor="pf-model">
+              <label className={labelClass} htmlFor="pf-model">
                 Model
               </label>
-              <input
-                id="pf-model"
-                {...register("model")}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
-              />
+              <Input id="pf-model" {...register("model")} />
             </div>
           </div>
 
           {/* EAN code */}
           <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="pf-ean">
+            <label className={labelClass} htmlFor="pf-ean">
               EAN code
             </label>
-            <input
+            <Input
               id="pf-ean"
               {...register("eanCode")}
               placeholder="8–14 digit barcode"
-              className={cn(
-                "w-full rounded-md border bg-background px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-primary/50",
-                errors.eanCode && "border-destructive",
-              )}
+              className={errors.eanCode ? "border-destructive font-mono" : "font-mono"}
             />
             {errors.eanCode && (
-              <p className="mt-1 text-xs text-destructive">{errors.eanCode.message}</p>
+              <p className={errorClass}>{errors.eanCode.message}</p>
             )}
           </div>
 
           {/* Description */}
           <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="pf-desc">
+            <label className={labelClass} htmlFor="pf-desc">
               Description
             </label>
-            <textarea
+            <Textarea
               id="pf-desc"
               {...register("description")}
               rows={3}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
             />
           </div>
 
           {/* Image URL */}
           <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="pf-img">
+            <label className={labelClass} htmlFor="pf-img">
               Image URL
             </label>
-            <input
+            <Input
               id="pf-img"
               {...register("imageUrl")}
               type="url"
               placeholder="https://…"
-              className={cn(
-                "w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50",
-                errors.imageUrl && "border-destructive",
-              )}
+              className={errors.imageUrl ? "border-destructive" : undefined}
             />
             {errors.imageUrl && (
-              <p className="mt-1 text-xs text-destructive">{errors.imageUrl.message}</p>
+              <p className={errorClass}>{errors.imageUrl.message}</p>
             )}
           </div>
 
@@ -305,7 +287,7 @@ export default function ProductFormDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

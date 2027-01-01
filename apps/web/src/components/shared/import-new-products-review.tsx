@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { Pencil, PackagePlus } from "lucide-react";
 import { useAssetCategories } from "@/hooks/use-reference-data";
 import CategoryTreePicker from "@/components/shared/category-tree-picker";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { AssetImportRow } from "@/types/admin";
 
 // ── Aggregated view of a new product the import will create ──────────
@@ -223,18 +225,13 @@ function EditNewProductDialog({ entry, onCancel, onSave }: EditDialogProps) {
     });
   };
 
+  const labelClass = "mb-1 block text-sm font-medium";
+
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="edit-newproduct-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-    >
-      <div className="w-full max-w-md rounded-lg border bg-card p-6 shadow-lg">
-        <h2 id="edit-newproduct-title" className="mb-1 text-lg font-semibold">
-          Edit new product
-        </h2>
-        <p className="mb-4 text-xs text-muted-foreground">
+    <Dialog open onOpenChange={(o) => !o && onCancel()}>
+      <DialogContent className="space-y-4 p-6">
+        <DialogTitle>Edit new product</DialogTitle>
+        <p className="text-xs text-muted-foreground">
           Changes apply to all{" "}
           <span className="font-medium">{entry.rowIndexes.length}</span> row
           {entry.rowIndexes.length === 1 ? "" : "s"} that reference this product.
@@ -242,15 +239,15 @@ function EditNewProductDialog({ entry, onCancel, onSave }: EditDialogProps) {
 
         <div className="space-y-3">
           <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="enp-name">
+            <label className={labelClass} htmlFor="enp-name">
               Name
             </label>
-            <input
+            <Input
               id="enp-name"
               value={entry.name}
               disabled
               readOnly
-              className="w-full rounded-md border bg-muted/50 px-3 py-2 text-sm text-muted-foreground"
+              className="bg-muted/50 text-muted-foreground"
             />
             <p className="mt-1 text-xs text-muted-foreground">
               To rename, edit column A in your Excel file and re-upload.
@@ -258,7 +255,7 @@ function EditNewProductDialog({ entry, onCancel, onSave }: EditDialogProps) {
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="enp-cat">
+            <label className={labelClass} htmlFor="enp-cat">
               Category <span className="text-destructive">*</span>
             </label>
             {/* The import flow matches categories by NAME, so the picker is
@@ -295,45 +292,42 @@ function EditNewProductDialog({ entry, onCancel, onSave }: EditDialogProps) {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-sm font-medium" htmlFor="enp-brand">
+              <label className={labelClass} htmlFor="enp-brand">
                 Brand
               </label>
-              <input
+              <Input
                 id="enp-brand"
                 value={brand}
                 onChange={(e) => setBrand(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
               />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium" htmlFor="enp-model">
+              <label className={labelClass} htmlFor="enp-model">
                 Model
               </label>
-              <input
+              <Input
                 id="enp-model"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="enp-ean">
+            <label className={labelClass} htmlFor="enp-ean">
               EAN
             </label>
-            <input
+            <Input
               id="enp-ean"
               value={eanCode}
               onChange={(e) => setEanCode(e.target.value)}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
             />
           </div>
 
           {error && <p className="text-sm text-destructive">{error}</p>}
         </div>
 
-        <div className="mt-5 flex justify-end gap-3">
+        <div className="flex justify-end gap-3 pt-2">
           <button
             type="button"
             onClick={onCancel}
@@ -349,7 +343,7 @@ function EditNewProductDialog({ entry, onCancel, onSave }: EditDialogProps) {
             Save changes
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

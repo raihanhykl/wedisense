@@ -6,6 +6,9 @@ import { apiPost } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { cn } from "@/lib/utils";
 import type { AssetImportError, AssetImportRow } from "@/types/admin";
+import { Input, Textarea } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { DatePicker } from "@/components/ui/date-picker";
 
 // All fields the user can touch in the inline editor. Grouped for layout.
 // Keep keys in sync with apps/api/src/lib/excel.ts IMPORT_COLUMNS and the
@@ -186,48 +189,45 @@ export default function ImportErrorRowEditor({
               </label>
 
               {f.inputType === "textarea" ? (
-                <textarea
+                <Textarea
                   id={`row-${rowIndex}-${f.key}`}
                   value={value}
                   onChange={(e) => setField(f.key, e.target.value)}
                   disabled={submitting}
                   rows={2}
                   placeholder={f.placeholder}
-                  className={cn(
-                    "w-full rounded-md border bg-background px-2 py-1.5 text-xs",
-                    isErrored && "border-red-300 bg-red-50/40",
-                  )}
+                  className={cn(isErrored && "border-red-300 bg-red-50/40")}
                 />
               ) : f.inputType === "select" ? (
-                <select
+                // "__default__" sentinel maps to empty string (use backend default).
+                <SelectField
+                  id={`row-${rowIndex}-${f.key}`}
+                  value={value || "__default__"}
+                  onValueChange={(v) => setField(f.key, v === "__default__" ? "" : v)}
+                  options={[
+                    { value: "__default__", label: "— Default —" },
+                    ...(f.options ?? []).map((opt) => ({ value: opt, label: opt })),
+                  ]}
+                  disabled={submitting}
+                  invalid={isErrored}
+                />
+              ) : f.inputType === "date" ? (
+                <DatePicker
                   id={`row-${rowIndex}-${f.key}`}
                   value={value}
-                  onChange={(e) => setField(f.key, e.target.value)}
+                  onValueChange={(v) => setField(f.key, v)}
                   disabled={submitting}
-                  className={cn(
-                    "w-full rounded-md border bg-background px-2 py-1.5 text-xs",
-                    isErrored && "border-red-300 bg-red-50/40",
-                  )}
-                >
-                  <option value="">— Default —</option>
-                  {f.options?.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
+                  invalid={isErrored}
+                />
               ) : (
-                <input
+                <Input
                   id={`row-${rowIndex}-${f.key}`}
-                  type={f.inputType}
+                  type={f.inputType === "number" ? "number" : "text"}
                   value={value}
                   onChange={(e) => setField(f.key, e.target.value)}
                   disabled={submitting}
                   placeholder={f.placeholder}
-                  className={cn(
-                    "w-full rounded-md border bg-background px-2 py-1.5 text-xs",
-                    isErrored && "border-red-300 bg-red-50/40",
-                  )}
+                  className={cn(isErrored && "border-red-300 bg-red-50/40")}
                 />
               )}
 

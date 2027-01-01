@@ -123,6 +123,7 @@ function EditAssetContent() {
         defaultProductLabel={asset.product?.name ?? null}
         onSubmit={handleSubmit}
         submitLabel="Save Changes"
+        currentAssignee={asset.assignedTo ?? null}
       />
     </div>
   );

@@ -11,6 +11,10 @@ import { usePermission } from "@/hooks/use-permission";
 import { useAssetCategories } from "@/hooks/use-reference-data";
 import { cn } from "@/lib/utils";
 import ProductFormDialog from "@/components/shared/product-form-dialog";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { PaginationMeta } from "@/lib/api";
 import type { ProductListItem } from "@/types/admin";
 
@@ -103,14 +107,13 @@ function DeleteBlockedDialog({
   const hasArchived = totalAssets > activeAssets;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} aria-hidden />
-      <div className="relative z-10 w-full max-w-md rounded-lg border bg-card p-6 shadow-lg">
-        <h2 className="mb-2 text-lg font-semibold">Cannot delete product</h2>
-        <p className="mb-4 text-sm text-muted-foreground">
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="space-y-4 p-6">
+        <DialogTitle>Cannot delete product</DialogTitle>
+        <p className="text-sm text-muted-foreground">
           <strong className="text-foreground">{product.name}</strong> is still referenced by:
         </p>
-        <ul className="mb-4 space-y-1 text-sm">
+        <ul className="space-y-1 text-sm">
           {totalAssets > 0 && (
             <li>
               <span className="font-medium">{activeAssets}</span> active asset
@@ -129,13 +132,13 @@ function DeleteBlockedDialog({
             </li>
           )}
         </ul>
-        <p className="mb-4 text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Reassign or delete those assets first, then retry.
         </p>
         {totalAssets > 0 && (
           <Link
             href={`/admin/assets?productId=${product.id}`}
-            className="mb-4 inline-flex items-center gap-1 text-sm text-primary hover:underline"
+            className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
             onClick={onClose}
           >
             View linked assets
@@ -151,8 +154,8 @@ function DeleteBlockedDialog({
             OK
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -281,7 +284,13 @@ export default function ProductsPage() {
       setBlockedProduct(product);
       return;
     }
-    if (!window.confirm(`Delete product "${product.name}"? This cannot be undone.`)) {
+    const ok = await confirmDialog({
+      title: `Delete product "${product.name}"?`,
+      description: "This cannot be undone.",
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) {
       return;
     }
     try {
@@ -338,31 +347,29 @@ export default function ProductsPage() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative flex-1" style={{ maxWidth: "20rem" }}>
           <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <input
+          <Input
             type="search"
             placeholder="Search by name, brand, model, EAN..."
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            className="w-full rounded-md border bg-background py-2 pl-8 pr-3 text-sm outline-none focus:border-primary"
+            className="w-full pl-8"
             data-tour="product-search"
           />
         </div>
-        <select
+        <SelectField
           value={categoryFilter}
-          onChange={(e) => {
-            setCategoryFilter(e.target.value);
+          onValueChange={(v) => {
+            setCategoryFilter(v);
             setPage(1);
           }}
-          className="rounded-md border bg-background px-3 py-2 text-sm"
+          options={[
+            { value: "", label: "All Categories" },
+            ...categories.map((c) => ({ value: c.id, label: c.name })),
+          ]}
+          className="w-full sm:w-56"
+          aria-label="Filter by category"
           data-tour="product-category-filter"
-        >
-          <option value="">All Categories</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+        />
       </div>
 
       {/* ── Table ───────────────────────────────────────────────── */}

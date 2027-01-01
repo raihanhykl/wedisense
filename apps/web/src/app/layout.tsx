@@ -5,6 +5,7 @@ import { Toaster } from "sonner";
 import { QueryProvider } from "@/lib/query-provider";
 import TourProvider from "@/components/tour/tour-provider";
 import NavigationProgress from "@/components/shared/navigation-progress";
+import { ConfirmDialogHost } from "@/components/ui/confirm-dialog";
 import "./globals.css";
 
 const inter = Inter({
@@ -37,6 +38,7 @@ export default function RootLayout({
           <TourProvider>
             {children}
           </TourProvider>
+          <ConfirmDialogHost />
           <Toaster position="top-right" richColors closeButton duration={5000} />
         </QueryProvider>
       </body>

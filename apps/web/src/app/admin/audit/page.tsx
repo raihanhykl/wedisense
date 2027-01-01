@@ -12,6 +12,7 @@ import AuditDetailDrawer, {
 } from "@/components/shared/audit-detail-drawer";
 import type { AuditLogDto, AuditLogFilters } from "@/types/admin";
 import type { PaginationMeta } from "@/lib/api";
+import { SelectField } from "@/components/ui/select-field";
 
 // ── Constants ─────────────────────────────────────────────────────────
 const PAGE_SIZE_OPTIONS = [20, 50, 100];
@@ -425,18 +426,16 @@ export default function AuditPage() {
           {/* Page size selector */}
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <span>Rows:</span>
-            <select
-              value={limit}
-              onChange={(e) => handleLimitChange(Number(e.target.value))}
-              className="rounded-md border bg-background px-2 py-1 text-xs"
+            <SelectField
+              value={String(limit)}
+              onValueChange={(v) => handleLimitChange(Number(v))}
+              options={PAGE_SIZE_OPTIONS.map((n) => ({
+                value: String(n),
+                label: String(n),
+              }))}
               data-tour="audit-page-size"
-            >
-              {PAGE_SIZE_OPTIONS.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
+              className="w-20"
+            />
           </div>
 
           {/* Prev / Next */}

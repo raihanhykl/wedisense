@@ -9,6 +9,7 @@ import { getApiErrorMessage } from "@/lib/error";
 import { cn } from "@/lib/utils";
 import { usePermission } from "@/hooks/use-permission";
 import type { ReportItem, ReportStatus } from "@/types/admin";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 // ── Status badge ────────────────────────────────────────────────────
 const STATUS_COLORS: Record<ReportStatus, string> = {
@@ -150,7 +151,12 @@ export default function ReportDetailPage() {
 
   // ── Delete ────────────────────────────────────────────────────────
   const handleDelete = async () => {
-    if (!confirm("Delete this report? This action cannot be undone.")) return;
+    if (!(await confirmDialog({
+      title: "Delete report",
+      description: "Delete this report? This action cannot be undone.",
+      confirmLabel: "Delete",
+      destructive: true,
+    }))) return;
     setDeleting(true);
     try {
       await apiDelete<ReportItem>(`/api/reports/${reportId}`);

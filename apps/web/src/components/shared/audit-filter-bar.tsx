@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { AuditAction, AuditLogFilters } from "@/types/admin";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { DateRangePicker, type DateRange } from "@/components/ui/date-picker";
 
 const AUDIT_ACTIONS: AuditAction[] = [
   "CREATE",
@@ -36,6 +39,17 @@ export interface AuditFilterBarProps {
   onChange: (filters: AuditLogFilters) => void;
   onClear: () => void;
 }
+
+const ACTION_OPTIONS = [
+  { value: "", label: "All actions" },
+  ...AUDIT_ACTIONS.map((a) => ({ value: a, label: a })),
+];
+
+const RESOURCE_TYPE_OPTIONS = [
+  { value: "", label: "All resource types" },
+  ...KNOWN_RESOURCE_TYPES.map((rt) => ({ value: rt, label: rt })),
+  { value: "__other__", label: "Other (type below)" },
+];
 
 function hasActiveFilters(f: AuditLogFilters): boolean {
   return !!(
@@ -153,8 +167,9 @@ export default function AuditFilterBar({
             onAction={handleAction}
             onResourceType={handleResourceType}
             onClear={onClear}
-            onDateFrom={(v) => onChange({ ...filters, dateFrom: v })}
-            onDateTo={(v) => onChange({ ...filters, dateTo: v })}
+            onDateRange={(range) =>
+              onChange({ ...filters, dateFrom: range.from, dateTo: range.to })
+            }
           />
         </div>
       </details>
@@ -174,8 +189,9 @@ export default function AuditFilterBar({
           onAction={handleAction}
           onResourceType={handleResourceType}
           onClear={onClear}
-          onDateFrom={(v) => onChange({ ...filters, dateFrom: v })}
-          onDateTo={(v) => onChange({ ...filters, dateTo: v })}
+          onDateRange={(range) =>
+            onChange({ ...filters, dateFrom: range.from, dateTo: range.to })
+          }
         />
       </div>
     </div>
@@ -197,8 +213,7 @@ interface FilterFieldsProps {
   onAction: (v: string) => void;
   onResourceType: (v: string) => void;
   onClear: () => void;
-  onDateFrom: (v: string) => void;
-  onDateTo: (v: string) => void;
+  onDateRange: (range: DateRange) => void;
 }
 
 function FilterFields({
@@ -214,8 +229,7 @@ function FilterFields({
   onAction,
   onResourceType,
   onClear,
-  onDateFrom,
-  onDateTo,
+  onDateRange,
 }: FilterFieldsProps) {
   return (
     <>
@@ -224,12 +238,11 @@ function FilterFields({
         <label className="text-xs font-medium text-muted-foreground">
           Search
         </label>
-        <input
+        <Input
           type="text"
           value={localSearch}
           onChange={(e) => onSearch(e.target.value)}
           placeholder="Resource ID, IP, or user agent…"
-          className="rounded-md border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           data-tour="audit-search-input"
         />
       </div>
@@ -239,19 +252,13 @@ function FilterFields({
         <label className="text-xs font-medium text-muted-foreground">
           Action
         </label>
-        <select
+        <SelectField
           value={filters.action}
-          onChange={(e) => onAction(e.target.value)}
-          className="rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          onValueChange={onAction}
+          options={ACTION_OPTIONS}
           data-tour="audit-action-filter"
-        >
-          <option value="">All actions</option>
-          {AUDIT_ACTIONS.map((a) => (
-            <option key={a} value={a}>
-              {a}
-            </option>
-          ))}
-        </select>
+          className="md:w-40"
+        />
       </div>
 
       {/* Resource type */}
@@ -259,27 +266,20 @@ function FilterFields({
         <label className="text-xs font-medium text-muted-foreground">
           Resource type
         </label>
-        <select
+        <SelectField
           value={filters.resourceType}
-          onChange={(e) => onResourceType(e.target.value)}
-          className="rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          onValueChange={onResourceType}
+          options={RESOURCE_TYPE_OPTIONS}
           data-tour="audit-resource-type-filter"
-        >
-          <option value="">All resource types</option>
-          {KNOWN_RESOURCE_TYPES.map((rt) => (
-            <option key={rt} value={rt}>
-              {rt}
-            </option>
-          ))}
-          <option value="__other__">Other (type below)</option>
-        </select>
+          className="md:w-48"
+        />
         {isOther && (
-          <input
+          <Input
             type="text"
             value={localResourceTypeCustom}
             onChange={(e) => onResourceTypeCustom(e.target.value)}
             placeholder="Type resource type…"
-            className="mt-1 rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            className="mt-1"
           />
         )}
       </div>
@@ -295,39 +295,26 @@ function FilterFields({
             ?
           </span>
         </label>
-        <input
+        <Input
           type="text"
           value={localUserId}
           onChange={(e) => onUserId(e.target.value)}
           placeholder="Paste a user UUID…"
-          className="w-56 rounded-md border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          className="md:w-56"
           data-tour="audit-user-filter"
         />
       </div>
 
       {/* Date range */}
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1" data-tour="audit-date-from">
+        <span data-tour="audit-date-to" aria-hidden="true" className="sr-only" />
         <label className="text-xs font-medium text-muted-foreground">
-          From
+          Date range
         </label>
-        <input
-          type="date"
-          value={filters.dateFrom}
-          onChange={(e) => onDateFrom(e.target.value)}
-          className="rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-          data-tour="audit-date-from"
-        />
-      </div>
-      <div className="flex flex-col gap-1">
-        <label className="text-xs font-medium text-muted-foreground">
-          To
-        </label>
-        <input
-          type="date"
-          value={filters.dateTo}
-          onChange={(e) => onDateTo(e.target.value)}
-          className="rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-          data-tour="audit-date-to"
+        <DateRangePicker
+          value={{ from: filters.dateFrom, to: filters.dateTo }}
+          onValueChange={onDateRange}
+          label="Date"
         />
       </div>
 

@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { apiPost } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { cn } from "@/lib/utils";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Input, Textarea } from "@/components/ui/input";
 
 // ── Row model ──────────────────────────────────────────────────────
 interface DraftRow {
@@ -221,8 +223,6 @@ export default function BulkEmployeeDialog({
     }
   };
 
-  if (!open) return null;
-
   // Server errors are indexed against the FILLED rows we sent.
   const serverErrorsByLocalId = new Map<string, string[]>();
   for (const e of serverErrors) {
@@ -233,16 +233,13 @@ export default function BulkEmployeeDialog({
     serverErrorsByLocalId.set(row.localId, list);
   }
 
-  const inputClass =
-    "w-full rounded-md border bg-background px-2 py-1.5 text-sm outline-none focus:border-primary";
+  const inputClass = "w-full text-sm";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-4xl flex-col rounded-lg border bg-card shadow-lg">
-        <div className="border-b px-6 py-4">
-          <h2 className="text-lg font-semibold">Add employees in bulk</h2>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-4xl p-0 flex flex-col max-h-[calc(100dvh-2rem)]">
+        <div className="border-b px-6 py-4 pr-12">
+          <DialogTitle>Add employees in bulk</DialogTitle>
           <p className="mt-1 text-xs text-muted-foreground">
             Creates employee records only — no login accounts. Name and
             Employee ID are required; the rest is optional. Accounts
@@ -266,12 +263,12 @@ export default function BulkEmployeeDialog({
             </button>
             {pasteOpen && (
               <div className="space-y-2 border-t p-3">
-                <textarea
+                <Textarea
                   value={pasteText}
                   onChange={(e) => setPasteText(e.target.value)}
                   rows={5}
                   placeholder={"Budi Santoso\tEMP-0101\tSales Staff\tbudi@wedison.co.id\t0812…\nSiti Rahma\tEMP-0102"}
-                  className="w-full rounded-md border bg-background px-2 py-1.5 font-mono text-xs"
+                  className="font-mono text-xs"
                 />
                 <div className="flex justify-end gap-2">
                   <button
@@ -318,7 +315,7 @@ export default function BulkEmployeeDialog({
                     <tr key={row.localId} className="align-top">
                       <td className="py-1 pr-2 text-xs text-muted-foreground">{index + 1}</td>
                       <td className="py-1 pr-2">
-                        <input
+                        <Input
                           value={row.name}
                           onChange={(e) => updateRow(row.localId, { name: e.target.value })}
                           className={cn(inputClass, issues.length > 0 && "border-amber-400")}
@@ -326,7 +323,7 @@ export default function BulkEmployeeDialog({
                         />
                       </td>
                       <td className="py-1 pr-2">
-                        <input
+                        <Input
                           value={row.employeeId}
                           onChange={(e) => updateRow(row.localId, { employeeId: e.target.value })}
                           className={cn(inputClass, "font-mono")}
@@ -334,7 +331,7 @@ export default function BulkEmployeeDialog({
                         />
                       </td>
                       <td className="py-1 pr-2">
-                        <input
+                        <Input
                           value={row.jobPosition}
                           maxLength={100}
                           onChange={(e) => updateRow(row.localId, { jobPosition: e.target.value })}
@@ -343,7 +340,7 @@ export default function BulkEmployeeDialog({
                         />
                       </td>
                       <td className="py-1 pr-2">
-                        <input
+                        <Input
                           type="email"
                           value={row.email}
                           onChange={(e) => updateRow(row.localId, { email: e.target.value })}
@@ -352,7 +349,7 @@ export default function BulkEmployeeDialog({
                         />
                       </td>
                       <td className="py-1 pr-2">
-                        <input
+                        <Input
                           value={row.phone}
                           onChange={(e) => updateRow(row.localId, { phone: e.target.value })}
                           className={inputClass}
@@ -420,7 +417,7 @@ export default function BulkEmployeeDialog({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

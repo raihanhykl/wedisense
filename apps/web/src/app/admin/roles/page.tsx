@@ -19,6 +19,14 @@ import { apiGet, apiPut, apiPost, apiDelete } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth.store";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import {
   PERMISSION_PRESETS,
   resolvePresetIds,
@@ -140,20 +148,16 @@ function RoleCreateDialog({
     }
   };
 
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-md rounded-lg border bg-card p-6 shadow-lg">
-        <h2 className="mb-4 text-lg font-semibold">Add Role</h2>
-        <form onSubmit={handleSubmit} className="space-y-4">
+    <Dialog open={open} onOpenChange={(o) => { if (!o && !submitting) onClose(); }}>
+      <DialogContent className="max-w-md p-6">
+        <DialogTitle>Add Role</DialogTitle>
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           <div>
             <label className="mb-1 block text-sm font-medium">Name</label>
-            <input
+            <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               required
             />
           </div>
@@ -161,10 +165,9 @@ function RoleCreateDialog({
             <label className="mb-1 block text-sm font-medium">
               Description
             </label>
-            <input
+            <Input
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
             />
           </div>
           <div className="flex justify-end gap-2">
@@ -184,8 +187,8 @@ function RoleCreateDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -431,19 +434,18 @@ function PermissionEditor({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col rounded-lg border bg-card shadow-lg">
+    <Dialog open={true} onOpenChange={(o) => { if (!o && !saving) onClose(); }}>
+      <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col p-0 [&>button]:hidden">
         {/* Header */}
         <header className="flex items-center justify-between border-b px-5 py-3">
-          <h2 className="flex items-center gap-2 text-base font-semibold">
+          <DialogTitle className="flex items-center gap-2 text-base font-semibold">
             Permissions · {role.name}
             {role.isSystem && (
               <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800">
                 System
               </span>
             )}
-          </h2>
+          </DialogTitle>
           <button
             type="button"
             onClick={onClose}
@@ -474,13 +476,12 @@ function PermissionEditor({
         <div className="border-b px-5 py-3">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="text"
+            <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search permissions…"
               aria-label="Search permissions"
-              className="w-full rounded-md border bg-background py-2 pl-9 pr-9 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+              className="py-2 pl-9 pr-9"
             />
             {query && (
               <button
@@ -536,13 +537,13 @@ function PermissionEditor({
                     )}
                   >
                     {/* Section header */}
-                    <div className="flex items-center gap-2 px-3 py-2">
+                    <div className="flex flex-wrap items-center gap-x-2 px-3 py-2">
                       <button
                         type="button"
                         onClick={() => toggleSectionCollapsed(g.resource)}
                         aria-expanded={isExpanded}
                         aria-controls={`section-${g.resource}`}
-                        className="flex flex-1 items-center gap-2 text-left"
+                        className="flex min-w-[9rem] flex-1 items-center gap-2 text-left"
                       >
                         <ChevronDown
                           className={cn(
@@ -590,12 +591,11 @@ function PermissionEditor({
                                 readOnly && "cursor-not-allowed opacity-70",
                               )}
                             >
-                              <input
-                                type="checkbox"
+                              <Checkbox
                                 checked={selectedIds.has(perm.id)}
-                                onChange={() => togglePermission(perm.id)}
+                                onCheckedChange={() => !readOnly && togglePermission(perm.id)}
                                 disabled={readOnly}
-                                className="h-4 w-4 rounded border"
+                                aria-label={perm.action}
                               />
                               <span>{perm.action}</span>
                             </label>
@@ -650,21 +650,16 @@ function PermissionEditor({
             </>
           )}
         </footer>
-      </div>
 
       {/* Diff modal — confirms before commit. Surfaces the exact set of
           permissions being added/removed PLUS the list of users affected
           (not just a count) so the admin can spot mistakes before they
           hit the DB. Self-demote case adds a typed-CONFIRM gate. */}
       {diffOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-          <div
-            className="fixed inset-0 bg-black/60"
-            onClick={() => !saving && setDiffOpen(false)}
-          />
-          <div className="relative z-10 flex max-h-[90vh] w-full max-w-lg flex-col rounded-lg border bg-card shadow-lg">
+        <Dialog open={diffOpen} onOpenChange={(o) => { if (!o && !saving) setDiffOpen(false); }}>
+          <DialogContent className="flex max-h-[90vh] max-w-lg flex-col p-0">
             <header className="border-b px-5 py-3">
-              <h3 className="text-base font-semibold">Review changes</h3>
+              <DialogTitle className="text-base font-semibold">Review changes</DialogTitle>
               <p className="mt-1 text-xs text-muted-foreground">
                 Saving will affect {affectedUsers?.length ?? role.userCount} user
                 {(affectedUsers?.length ?? role.userCount) === 1 ? "" : "s"} assigned to {role.name}.
@@ -690,14 +685,13 @@ function PermissionEditor({
                         <span className="block text-xs font-medium text-amber-900 dark:text-amber-100">
                           Type CONFIRM to proceed
                         </span>
-                        <input
-                          type="text"
+                        <Input
                           value={confirmInput}
                           onChange={(e) => setConfirmInput(e.target.value)}
                           placeholder="CONFIRM"
                           autoComplete="off"
                           spellCheck={false}
-                          className="mt-1 w-full rounded-md border border-amber-300 bg-background px-3 py-1.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-400/40"
+                          className="mt-1 border-amber-300 font-mono focus:ring-amber-400/40"
                         />
                       </label>
                     </div>
@@ -807,10 +801,11 @@ function PermissionEditor({
                     : "Confirm save"}
               </button>
             </footer>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       )}
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -883,11 +878,9 @@ function CloneRoleDialog({
     }
   }, [open, source]);
 
-  if (!open || !source) return null;
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || !source) return;
     setSubmitting(true);
     try {
       const created = await apiPost<{ id: string }>(
@@ -905,14 +898,13 @@ function CloneRoleDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-md rounded-lg border bg-card shadow-lg">
+    <Dialog open={open && !!source} onOpenChange={(o) => { if (!o && !submitting) onClose(); }}>
+      <DialogContent className="max-w-md p-0 [&>button]:hidden">
         <header className="flex items-center justify-between border-b px-5 py-3">
-          <h2 className="flex items-center gap-2 text-base font-semibold">
+          <DialogTitle className="flex items-center gap-2 text-base font-semibold">
             <Copy className="h-4 w-4" />
             Clone role
-          </h2>
+          </DialogTitle>
           <button
             type="button"
             onClick={onClose}
@@ -924,18 +916,17 @@ function CloneRoleDialog({
         </header>
         <form onSubmit={handleSubmit} className="space-y-3 px-5 py-4">
           <p className="text-xs text-muted-foreground">
-            Cloning <span className="font-medium">{source.name}</span>
-            {source.isSystem && " (system role)"}. The clone inherits all
+            Cloning <span className="font-medium">{source?.name}</span>
+            {source?.isSystem && " (system role)"}. The clone inherits all
             permissions and is created as a custom role you can edit
             freely.
           </p>
           <div>
             <label className="mb-1 block text-sm font-medium">Name</label>
-            <input
+            <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
               autoFocus
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               required
             />
           </div>
@@ -943,11 +934,10 @@ function CloneRoleDialog({
             <label className="mb-1 block text-sm font-medium">
               Description
             </label>
-            <input
+            <Input
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Optional"
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
             />
           </div>
           <footer className="flex justify-end gap-2 pt-2">
@@ -967,8 +957,8 @@ function CloneRoleDialog({
             </button>
           </footer>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -1010,19 +1000,16 @@ function AuditHistoryDialog({
     setData(null);
   }, [role?.id]);
 
-  if (!open || !role) return null;
-
   const totalPages = data ? Math.max(1, Math.ceil(data.total / limit)) : 1;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col rounded-lg border bg-card shadow-lg">
+    <Dialog open={open && !!role} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col p-0 [&>button]:hidden">
         <header className="flex items-center justify-between border-b px-5 py-3">
-          <h2 className="flex items-center gap-2 text-base font-semibold">
+          <DialogTitle className="flex items-center gap-2 text-base font-semibold">
             <History className="h-4 w-4" />
-            History · {role.name}
-          </h2>
+            History · {role?.name}
+          </DialogTitle>
           <button
             type="button"
             onClick={onClose}
@@ -1105,8 +1092,8 @@ function AuditHistoryDialog({
             </div>
           </footer>
         )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -1181,13 +1168,13 @@ function RolesContent() {
   }, [fetchRoles]);
 
   const handleDelete = async (role: Role) => {
-    if (
-      !confirm(
-        `Delete role "${role.name}"? This cannot be undone. The role can only be deleted if no users are assigned to it.`,
-      )
-    ) {
-      return;
-    }
+    const confirmed = await confirmDialog({
+      title: "Delete role",
+      description: `Delete role "${role.name}"? This cannot be undone. The role can only be deleted if no users are assigned to it.`,
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!confirmed) return;
     try {
       await apiDelete(`/api/roles/${role.id}`);
       toast.success(`Role "${role.name}" deleted`);
@@ -1286,19 +1273,20 @@ function RolesContent() {
                     )}
                   >
                     <td className="px-2 py-3 text-center">
-                      <input
-                        type="checkbox"
-                        checked={isCompareSelected}
-                        disabled={compareDisabled}
-                        onChange={() => toggleCompare(role.id)}
-                        aria-label={`Select ${role.name} for comparison`}
+                      <span
                         title={
                           compareDisabled
                             ? "Only 2 roles can be compared at a time"
                             : "Select for comparison"
                         }
-                        className="h-3.5 w-3.5 rounded border disabled:opacity-30"
-                      />
+                      >
+                        <Checkbox
+                          checked={isCompareSelected}
+                          disabled={compareDisabled}
+                          onCheckedChange={() => toggleCompare(role.id)}
+                          aria-label={`Select ${role.name} for comparison`}
+                        />
+                      </span>
                     </td>
                     <td className="px-4 py-3 font-medium">{role.name}</td>
                     <td className="px-4 py-3 text-muted-foreground">

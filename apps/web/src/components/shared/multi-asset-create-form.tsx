@@ -14,11 +14,12 @@ import VendorPicker from "@/components/shared/vendor-picker";
 import AssetLocationFields from "@/components/shared/asset-location-fields";
 import ProductPicker from "@/components/shared/product-picker";
 import NewProductDialog from "@/components/shared/new-product-dialog";
-import {
-  useUsers,
-  formatUserOption,
-  type ProductOption,
-} from "@/hooks/use-reference-data";
+import UserPicker from "@/components/shared/user-picker";
+import { SelectField } from "@/components/ui/select-field";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Input, Textarea } from "@/components/ui/input";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { type ProductOption } from "@/hooks/use-reference-data";
 
 // ── Backend product-lookup response shape ──────────────────────────
 // The /api/products/lookup endpoint returns a wrapper, NOT the product
@@ -171,7 +172,6 @@ export default function MultiAssetCreateForm({
   // (ProductPicker owns that fetch), and categories live inside the
   // shared NewProductDialog.
   const queryClient = useQueryClient();
-  const { data: users = [] } = useUsers();
 
   const {
     control,
@@ -239,11 +239,14 @@ export default function MultiAssetCreateForm({
     return () => window.removeEventListener("beforeunload", handler);
   }, [isDirty]);
 
-  const handleCancel = () => {
+  const handleCancel = async () => {
     if (isDirty) {
-      const ok = window.confirm(
-        "You have unsaved changes. Are you sure you want to discard them?",
-      );
+      const ok = await confirmDialog({
+        title: "Discard changes?",
+        description: "You have unsaved changes. Are you sure you want to discard them?",
+        confirmLabel: "Discard",
+        destructive: true,
+      });
       if (!ok) return;
     }
     window.history.back();
@@ -467,10 +470,9 @@ export default function MultiAssetCreateForm({
     }
   };
 
-  const fieldClass =
-    "w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50";
   const labelClass = "mb-1 block text-sm font-medium";
   const errorClass = "mt-1 text-xs text-destructive";
+  const conditionOptions = CONDITION_OPTIONS.map((c) => ({ value: c, label: c }));
 
   return (
     <>
@@ -557,18 +559,18 @@ export default function MultiAssetCreateForm({
               <label htmlFor="assignedToUserId" className={labelClass}>
                 Assigned To
               </label>
-              <select
-                id="assignedToUserId"
-                {...register("assignedToUserId")}
-                className={fieldClass}
-              >
-                <option value="">-- Unassigned --</option>
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {formatUserOption(u)}
-                  </option>
-                ))}
-              </select>
+              <Controller
+                name="assignedToUserId"
+                control={control}
+                render={({ field }) => (
+                  <UserPicker
+                    id="assignedToUserId"
+                    value={field.value ?? ""}
+                    onValueChange={field.onChange}
+                    noneLabel="-- Unassigned --"
+                  />
+                )}
+              />
             </div>
 
             {/* Condition */}
@@ -576,17 +578,19 @@ export default function MultiAssetCreateForm({
               <label htmlFor="condition" className={labelClass}>
                 Condition <span className="text-destructive">*</span>
               </label>
-              <select
-                id="condition"
-                {...register("condition")}
-                className={fieldClass}
-              >
-                {CONDITION_OPTIONS.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+              <Controller
+                name="condition"
+                control={control}
+                render={({ field }) => (
+                  <SelectField
+                    id="condition"
+                    value={field.value}
+                    onValueChange={field.onChange}
+                    options={conditionOptions}
+                    invalid={!!errors.condition}
+                  />
+                )}
+              />
             </div>
           </div>
         </fieldset>
@@ -599,24 +603,28 @@ export default function MultiAssetCreateForm({
               <label htmlFor="purchaseDate" className={labelClass}>
                 Purchase Date
               </label>
-              <input
-                id="purchaseDate"
-                type="date"
-                {...register("purchaseDate")}
-                className={fieldClass}
+              <Controller
+                name="purchaseDate"
+                control={control}
+                render={({ field }) => (
+                  <DatePicker
+                    id="purchaseDate"
+                    value={field.value ?? ""}
+                    onValueChange={field.onChange}
+                  />
+                )}
               />
             </div>
             <div>
               <label htmlFor="purchasePrice" className={labelClass}>
                 Purchase Price (IDR)
               </label>
-              <input
+              <Input
                 id="purchasePrice"
                 type="number"
                 step="1"
                 min="0"
                 {...register("purchasePrice")}
-                className={fieldClass}
               />
             </div>
             <div>
@@ -656,23 +664,18 @@ export default function MultiAssetCreateForm({
               <label htmlFor="invoiceNumber" className={labelClass}>
                 Invoice Number
               </label>
-              <input
-                id="invoiceNumber"
-                {...register("invoiceNumber")}
-                className={fieldClass}
-              />
+              <Input id="invoiceNumber" {...register("invoiceNumber")} />
             </div>
             <div>
               <label htmlFor="usefulLifeMonths" className={labelClass}>
                 Useful Life (months)
               </label>
-              <input
+              <Input
                 id="usefulLifeMonths"
                 type="number"
                 step="1"
                 min="1"
                 {...register("usefulLifeMonths")}
-                className={fieldClass}
               />
             </div>
           </div>
@@ -686,22 +689,32 @@ export default function MultiAssetCreateForm({
               <label htmlFor="warrantyStartDate" className={labelClass}>
                 Warranty Start
               </label>
-              <input
-                id="warrantyStartDate"
-                type="date"
-                {...register("warrantyStartDate")}
-                className={fieldClass}
+              <Controller
+                name="warrantyStartDate"
+                control={control}
+                render={({ field }) => (
+                  <DatePicker
+                    id="warrantyStartDate"
+                    value={field.value ?? ""}
+                    onValueChange={field.onChange}
+                  />
+                )}
               />
             </div>
             <div>
               <label htmlFor="warrantyEndDate" className={labelClass}>
                 Warranty End
               </label>
-              <input
-                id="warrantyEndDate"
-                type="date"
-                {...register("warrantyEndDate")}
-                className={fieldClass}
+              <Controller
+                name="warrantyEndDate"
+                control={control}
+                render={({ field }) => (
+                  <DatePicker
+                    id="warrantyEndDate"
+                    value={field.value ?? ""}
+                    onValueChange={field.onChange}
+                  />
+                )}
               />
             </div>
           </div>
@@ -711,10 +724,9 @@ export default function MultiAssetCreateForm({
         <fieldset className="min-w-0 rounded-lg border bg-card p-5">
           <legend className="px-2 text-lg font-semibold">Notes</legend>
           <div className="mt-4">
-            <textarea
+            <Textarea
               rows={3}
               {...register("notes")}
-              className={fieldClass}
               placeholder="Notes shared across all assets in this batch..."
             />
           </div>
@@ -750,10 +762,9 @@ export default function MultiAssetCreateForm({
                       control={control}
                       name={`rows.${index}.name`}
                       render={({ field: f }) => (
-                        <input
+                        <Input
                           {...f}
                           placeholder="Name"
-                          className={fieldClass}
                           aria-label={`Asset ${index + 1} name`}
                         />
                       )}
@@ -767,10 +778,9 @@ export default function MultiAssetCreateForm({
                       control={control}
                       name={`rows.${index}.serialNumber`}
                       render={({ field: f }) => (
-                        <input
+                        <Input
                           {...f}
                           placeholder="Serial number (optional)"
-                          className={fieldClass}
                           aria-label={`Asset ${index + 1} serial number`}
                         />
                       )}
@@ -854,7 +864,7 @@ export default function MultiAssetCreateForm({
         <div className="flex justify-end gap-3">
           <button
             type="button"
-            onClick={handleCancel}
+            onClick={() => void handleCancel()}
             className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-accent"
           >
             Cancel

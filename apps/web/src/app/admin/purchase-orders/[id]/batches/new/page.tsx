@@ -11,6 +11,7 @@ import { apiGet, apiPost } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { usePermission } from "@/hooks/use-permission";
 import { formatCurrency, cn } from "@/lib/utils";
+import { Input, Textarea } from "@/components/ui/input";
 import type {
   ProcurementBatchDetail,
   PurchaseOrderDetail,
@@ -313,20 +314,18 @@ export default function NewBatchPage() {
             <label className="block text-sm font-medium">
               Batch name (optional)
             </label>
-            <input
-              type="text"
+            <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Batch 1 of 3 — first delivery"
-              className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+              className="mt-1"
             />
           </div>
           <div>
             <label className="block text-sm font-medium text-muted-foreground">
               Purchase date (from PO)
             </label>
-            <input
-              type="text"
+            <Input
               readOnly
               disabled
               value={new Date(po.poDate).toLocaleDateString("id-ID", {
@@ -334,19 +333,18 @@ export default function NewBatchPage() {
                 month: "short",
                 year: "numeric",
               })}
-              className="mt-1 w-full cursor-not-allowed rounded-md border bg-muted/40 px-3 py-1.5 text-sm text-muted-foreground"
+              className="mt-1 cursor-not-allowed bg-muted/40 text-muted-foreground"
             />
           </div>
           <div>
             <label className="block text-sm font-medium text-muted-foreground">
               Currency (from PO)
             </label>
-            <input
-              type="text"
+            <Input
               readOnly
               disabled
               value={po.currency}
-              className="mt-1 w-full cursor-not-allowed rounded-md border bg-muted/40 px-3 py-1.5 text-sm text-muted-foreground"
+              className="mt-1 cursor-not-allowed bg-muted/40 text-muted-foreground"
             />
           </div>
         </div>
@@ -407,7 +405,7 @@ export default function NewBatchPage() {
                       {formatCurrency(line.unitPrice, po.currency)}
                     </td>
                     <td className="px-3 py-2">
-                      <input
+                      <Input
                         type="number"
                         min={0}
                         max={line.remaining}
@@ -416,7 +414,7 @@ export default function NewBatchPage() {
                         onChange={(e) => updateLine(idx, e.target.value)}
                         disabled={fullyAllocated}
                         className={cn(
-                          "w-24 rounded-md border bg-background px-2 py-1 text-right text-sm outline-none focus:border-primary",
+                          "w-24 text-right",
                           overByLine && "border-red-500",
                           fullyAllocated &&
                             "cursor-not-allowed bg-muted/40 text-muted-foreground",
@@ -485,12 +483,11 @@ export default function NewBatchPage() {
       {/* Notes */}
       <fieldset className="min-w-0 rounded-lg border bg-card p-4">
         <legend className="px-2 text-sm font-medium">Notes</legend>
-        <textarea
+        <Textarea
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           rows={3}
           placeholder="Optional internal notes."
-          className="w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
         />
       </fieldset>
 

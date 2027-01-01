@@ -15,6 +15,8 @@ import { cn } from "@/lib/utils";
 import LocationFormDialog from "@/components/shared/location-form-dialog";
 import LocationArchiveDialog from "@/components/shared/location-archive-dialog";
 import { SelectField } from "@/components/ui/select-field";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { citiesWithSites, filterByCity, matchesLocation } from "@/lib/location-tree";
 import { getLocationLevelLabel, getLocationTypeLabel } from "@/lib/location-types";
 import type { LocationNode, LocationFlat } from "@/types/admin";
@@ -512,12 +514,11 @@ export default function LocationsPage() {
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="text"
+          <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by name, code, city or district…"
-            className="w-full rounded-md border bg-background py-2 pl-9 pr-9 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+            className="pl-9 pr-9"
             aria-label="Search locations"
           />
           {query && (
@@ -540,11 +541,10 @@ export default function LocationsPage() {
           data-tour="location-city-filter"
         />
         <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm text-muted-foreground hover:bg-accent">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={showArchived}
-            onChange={(e) => setShowArchived(e.target.checked)}
-            className="h-3.5 w-3.5"
+            onCheckedChange={setShowArchived}
+            aria-label="Show archived"
           />
           Show archived
         </label>

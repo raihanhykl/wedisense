@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { AlertCircle, Check, ChevronDown, ChevronUp, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AssetImportDetectedMapping } from "@/types/admin";
+import { SelectField } from "@/components/ui/select-field";
 
 // ── Canonical field catalog ─────────────────────────────────────────
 // Order is fixed: required first, then frequently-used asset fields,
@@ -246,27 +247,27 @@ export default function ColumnMappingPanel({
                         )}
                       </td>
                       <td className="px-4 py-2">
-                        <select
-                          value={currentValue}
-                          onChange={(e) =>
+                        {/* SelectField uses Popover+search for 9+ options,
+                            which keeps long header lists navigable.
+                            "__none__" sentinel maps to "not mapped" (value=""). */}
+                        <SelectField
+                          value={currentValue || "__none__"}
+                          onValueChange={(v) =>
                             setDraft((prev) => ({
                               ...prev,
-                              [field.key]: e.target.value,
+                              [field.key]: v === "__none__" ? "" : v,
                             }))
                           }
+                          options={[
+                            { value: "__none__", label: "— Not in file —" },
+                            ...detected.headers.map((h) => ({
+                              value: h.text,
+                              label: h.text,
+                            })),
+                          ]}
                           disabled={busy}
-                          className={cn(
-                            "w-full rounded-md border bg-background px-2 py-1 text-xs",
-                            isMissing && "border-red-300",
-                          )}
-                        >
-                          <option value="">— Not in file —</option>
-                          {detected.headers.map((h) => (
-                            <option key={h.columnNumber} value={h.text}>
-                              {h.text}
-                            </option>
-                          ))}
-                        </select>
+                          invalid={isMissing}
+                        />
                       </td>
                     </tr>
                   );

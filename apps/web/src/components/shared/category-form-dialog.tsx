@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { apiPost, apiPut } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import CategoryTreePicker from "@/components/shared/category-tree-picker";
+import { SelectField } from "@/components/ui/select-field";
+import { Input, Textarea } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type {
   AssetCategoryDetail,
   DepreciationMethod,
@@ -72,11 +75,14 @@ interface CategoryFormDialogProps {
   allCategories: AssetCategoryDetail[];
 }
 
-const DEPRECIATION_METHODS: { value: DepreciationMethod; label: string }[] = [
+const DEPRECIATION_METHOD_OPTIONS: { value: DepreciationMethod; label: string }[] = [
   { value: "NONE", label: "None — no depreciation" },
   { value: "STRAIGHT_LINE", label: "Straight line — equal annual decrease" },
   { value: "DECLINING_BALANCE", label: "Declining balance — % of remaining value" },
 ];
+
+const errorClass = "mt-1 text-xs text-destructive";
+const labelClass = "mb-1 block text-sm font-medium";
 
 export default function CategoryFormDialog({
   open,
@@ -94,6 +100,7 @@ export default function CategoryFormDialog({
     reset,
     watch,
     setValue,
+    control,
     formState: { errors },
   } = useForm<CategoryFormValues>({
     resolver: zodResolver(categoryFormSchema),
@@ -142,8 +149,7 @@ export default function CategoryFormDialog({
     setSubmitError(null);
   }, [open, editing, reset]);
 
-  // Selected method controls visibility of the rate/life inputs — they're
-  // only meaningful when a depreciation method is set.
+  // Selected method controls visibility of the rate/life inputs.
   const method = watch("depreciationMethod") as DepreciationMethod;
   const showDepreciationFields = method !== "NONE";
 
@@ -151,8 +157,6 @@ export default function CategoryFormDialog({
     setSubmitting(true);
     setSubmitError(null);
     try {
-      // Strip empty optional strings so the backend sees them as "unset"
-      // rather than empty-string overrides.
       const payload: Record<string, unknown> = {
         name: values.name,
         code: values.code,
@@ -182,44 +186,37 @@ export default function CategoryFormDialog({
     }
   });
 
-  if (!open) return null;
-
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="cat-dialog-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-    >
-      <div className="w-full max-w-lg rounded-lg border bg-card p-6 shadow-lg">
-        <h2 id="cat-dialog-title" className="mb-4 text-lg font-semibold">
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-lg space-y-4 p-6">
+        <DialogTitle>
           {editing ? "Edit category" : "New category"}
-        </h2>
+        </DialogTitle>
 
         <form onSubmit={(e) => void onSubmit(e)} className="space-y-3">
           <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="cat-name">
+            <label className={labelClass} htmlFor="cat-name">
               Name <span className="text-destructive">*</span>
             </label>
-            <input
+            <Input
               id="cat-name"
               {...register("name")}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+              className={errors.name ? "border-destructive" : undefined}
             />
             {errors.name && (
-              <p className="mt-1 text-xs text-destructive">{errors.name.message}</p>
+              <p className={errorClass}>{errors.name.message}</p>
             )}
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="cat-code">
+            <label className={labelClass} htmlFor="cat-code">
               Code <span className="text-destructive">*</span>
             </label>
-            <input
+            <Input
               id="cat-code"
               {...register("code")}
               placeholder="IT_EQUIP"
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 font-mono"
+              className={errors.code ? "border-destructive font-mono" : "font-mono"}
             />
             <p className="mt-1 text-xs text-muted-foreground">
               Used in asset numbers; sub-categories are prefixed by their
@@ -228,17 +225,14 @@ export default function CategoryFormDialog({
               be changed after assets are assigned.
             </p>
             {errors.code && (
-              <p className="mt-1 text-xs text-destructive">{errors.code.message}</p>
+              <p className={errorClass}>{errors.code.message}</p>
             )}
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="cat-parent">
+            <label className={labelClass} htmlFor="cat-parent">
               Parent category
             </label>
-            {/* parentId stays in the RHF form state (seeded by reset above);
-                the tree picker is wired through watch/setValue instead of
-                register because it isn't a native form control. */}
             <CategoryTreePicker
               id="cat-parent"
               data-tour="category-tree-picker"
@@ -254,69 +248,69 @@ export default function CategoryFormDialog({
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="cat-desc">
+            <label className={labelClass} htmlFor="cat-desc">
               Description
             </label>
-            <textarea
+            <Textarea
               id="cat-desc"
               {...register("description")}
               rows={2}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="cat-depr">
+            <label className={labelClass} htmlFor="cat-depr">
               Depreciation method
             </label>
-            <select
-              id="cat-depr"
-              {...register("depreciationMethod")}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
-            >
-              {DEPRECIATION_METHODS.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
+            <Controller
+              name="depreciationMethod"
+              control={control}
+              render={({ field }) => (
+                <SelectField
+                  id="cat-depr"
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  options={DEPRECIATION_METHOD_OPTIONS}
+                />
+              )}
+            />
           </div>
 
           {showDepreciationFields && (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-sm font-medium" htmlFor="cat-rate">
+                <label className={labelClass} htmlFor="cat-rate">
                   Default rate (% / year)
                 </label>
-                <input
+                <Input
                   id="cat-rate"
                   type="number"
                   step="0.01"
                   min="0"
                   max="100"
                   {...register("defaultDepreciationRate")}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  className={errors.defaultDepreciationRate ? "border-destructive" : undefined}
                 />
                 {errors.defaultDepreciationRate && (
-                  <p className="mt-1 text-xs text-destructive">
+                  <p className={errorClass}>
                     {errors.defaultDepreciationRate.message}
                   </p>
                 )}
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium" htmlFor="cat-life">
+                <label className={labelClass} htmlFor="cat-life">
                   Useful life (months)
                 </label>
-                <input
+                <Input
                   id="cat-life"
                   type="number"
                   step="1"
                   min="1"
                   {...register("defaultUsefulLifeMonths")}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  className={errors.defaultUsefulLifeMonths ? "border-destructive" : undefined}
                 />
                 {errors.defaultUsefulLifeMonths && (
-                  <p className="mt-1 text-xs text-destructive">
+                  <p className={errorClass}>
                     {errors.defaultUsefulLifeMonths.message}
                   </p>
                 )}
@@ -326,28 +320,27 @@ export default function CategoryFormDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-sm font-medium" htmlFor="cat-icon">
+              <label className={labelClass} htmlFor="cat-icon">
                 Icon (optional)
               </label>
-              <input
+              <Input
                 id="cat-icon"
                 {...register("icon")}
                 placeholder="laptop"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
               />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium" htmlFor="cat-color">
+              <label className={labelClass} htmlFor="cat-color">
                 Color (optional)
               </label>
-              <input
+              <Input
                 id="cat-color"
                 {...register("color")}
                 placeholder="#1F2937"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 font-mono"
+                className={errors.color ? "border-destructive font-mono" : "font-mono"}
               />
               {errors.color && (
-                <p className="mt-1 text-xs text-destructive">{errors.color.message}</p>
+                <p className={errorClass}>{errors.color.message}</p>
               )}
             </div>
           </div>
@@ -376,7 +369,7 @@ export default function CategoryFormDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

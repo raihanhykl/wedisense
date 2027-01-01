@@ -12,9 +12,15 @@ import {
 } from "lucide-react";
 import { apiPost } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
-import { useUsers, formatUserOption } from "@/hooks/use-reference-data";
 import { cn } from "@/lib/utils";
 import LocationTreePicker, { ASSET_LEVELS } from "./location-tree-picker";
+import UserPicker from "@/components/shared/user-picker";
+import { SelectField } from "@/components/ui/select-field";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 // Backend's BulkActionResult shape. Kept in sync with apps/api/src/modules/
 // assets/service.ts — only the fields the UI surfaces.
@@ -32,6 +38,8 @@ const CONDITION_VALUES = [
   "DAMAGED",
 ] as const;
 type Condition = (typeof CONDITION_VALUES)[number];
+
+const CONDITION_OPTIONS = CONDITION_VALUES.map((c) => ({ value: c, label: c }));
 
 interface BulkActionsBarProps {
   /** Currently-selected asset IDs from the parent table. */
@@ -81,8 +89,6 @@ export default function BulkActionsBar({
     if (fail === 0 && skip === 0) {
       toast.success(`${actionLabel}: ${ok} asset${ok === 1 ? "" : "s"} updated.`);
     } else {
-      // Mixed result — keep the toast informative but not overwhelming.
-      // Failed reasons go to console so devs can inspect; users see counts.
       if (fail > 0) {
         console.warn(`${actionLabel} failures:`, result.failed);
       }
@@ -114,11 +120,7 @@ export default function BulkActionsBar({
   return (
     <>
       <div
-        // Sticky to viewport bottom — sits above any page-level content.
-        // Centred horizontally so it doesn't collide with scrollbars on
-        // long lists. Slight transition for the entry/exit looks polished
-        // when selection changes from 0 to N rapidly.
-        className="fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-lg border bg-card px-3 py-2 shadow-lg"
+        className="fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 md:left-[calc(50%+8rem)] items-center gap-1 rounded-lg border bg-card px-3 py-2 shadow-lg"
         data-tour="bulk-actions-bar"
       >
         <span className="mr-2 text-sm font-medium">
@@ -174,76 +176,104 @@ export default function BulkActionsBar({
         )}
       </div>
 
-      {dialog?.kind === "move" && (
-        <MoveLocationDialog
-          count={selectedIds.length}
-          onCancel={() => setDialog(null)}
-          onConfirm={(toLocationId) =>
-            void runAction(
-              apiPost<BulkActionResult>("/api/assets/bulk-move-location", {
-                assetIds: selectedIds,
-                toLocationId,
-              }),
-              "Move location",
-              (r) => r,
-            )
-          }
-          busy={busy}
-        />
-      )}
+      {/* Move location */}
+      <Dialog
+        open={dialog?.kind === "move"}
+        onOpenChange={(o) => !o && setDialog(null)}
+      >
+        <DialogContent className="space-y-4 p-6">
+          <DialogTitle>Move to location</DialogTitle>
+          <MoveLocationBody
+            count={selectedIds.length}
+            onCancel={() => setDialog(null)}
+            onConfirm={(toLocationId) =>
+              void runAction(
+                apiPost<BulkActionResult>("/api/assets/bulk-move-location", {
+                  assetIds: selectedIds,
+                  toLocationId,
+                }),
+                "Move location",
+                (r) => r,
+              )
+            }
+            busy={busy}
+          />
+        </DialogContent>
+      </Dialog>
 
-      {dialog?.kind === "assign" && (
-        <AssignUserDialog
-          count={selectedIds.length}
-          onCancel={() => setDialog(null)}
-          onConfirm={(toUserId) =>
-            void runAction(
-              apiPost<BulkActionResult>("/api/assets/bulk-assign-user", {
-                assetIds: selectedIds,
-                toUserId,
-              }),
-              toUserId ? "Assign" : "Unassign",
-              (r) => r,
-            )
-          }
-          busy={busy}
-        />
-      )}
+      {/* Assign user */}
+      <Dialog
+        open={dialog?.kind === "assign"}
+        onOpenChange={(o) => !o && setDialog(null)}
+      >
+        <DialogContent className="space-y-4 p-6">
+          <DialogTitle>Assign / unassign</DialogTitle>
+          <AssignUserBody
+            count={selectedIds.length}
+            onCancel={() => setDialog(null)}
+            onConfirm={(toUserId) =>
+              void runAction(
+                apiPost<BulkActionResult>("/api/assets/bulk-assign-user", {
+                  assetIds: selectedIds,
+                  toUserId,
+                }),
+                toUserId ? "Assign" : "Unassign",
+                (r) => r,
+              )
+            }
+            busy={busy}
+          />
+        </DialogContent>
+      </Dialog>
 
-      {dialog?.kind === "condition" && (
-        <ChangeConditionDialog
-          count={selectedIds.length}
-          onCancel={() => setDialog(null)}
-          onConfirm={(condition) =>
-            void runAction(
-              apiPost<BulkActionResult>("/api/assets/bulk-change-condition", {
-                assetIds: selectedIds,
-                condition,
-              }),
-              "Change condition",
-              (r) => r,
-            )
-          }
-          busy={busy}
-        />
-      )}
+      {/* Change condition */}
+      <Dialog
+        open={dialog?.kind === "condition"}
+        onOpenChange={(o) => !o && setDialog(null)}
+      >
+        <DialogContent className="space-y-4 p-6">
+          <DialogTitle>Change condition</DialogTitle>
+          <ChangeConditionBody
+            count={selectedIds.length}
+            onCancel={() => setDialog(null)}
+            onConfirm={(condition) =>
+              void runAction(
+                apiPost<BulkActionResult>("/api/assets/bulk-change-condition", {
+                  assetIds: selectedIds,
+                  condition,
+                }),
+                "Change condition",
+                (r) => r,
+              )
+            }
+            busy={busy}
+          />
+        </DialogContent>
+      </Dialog>
 
-      {dialog?.kind === "delete" && (
-        <DeleteConfirmDialog
-          count={selectedIds.length}
-          onCancel={() => setDialog(null)}
-          onConfirm={() =>
-            void runAction(
-              apiPost<BulkActionResult>("/api/assets/bulk-delete", {
-                assetIds: selectedIds,
-              }),
-              "Delete",
-              (r) => r,
-            )
-          }
-          busy={busy}
-        />
-      )}
+      {/* Delete confirm */}
+      <Dialog
+        open={dialog?.kind === "delete"}
+        onOpenChange={(o) => !o && setDialog(null)}
+      >
+        <DialogContent className="space-y-4 p-6">
+          <DialogTitle>Delete selected assets?</DialogTitle>
+          <DeleteConfirmBody
+            count={selectedIds.length}
+            onCancel={() => setDialog(null)}
+            onConfirm={() =>
+              void runAction(
+                apiPost<BulkActionResult>("/api/assets/bulk-delete", {
+                  assetIds: selectedIds,
+                }),
+                "Delete",
+                (r) => r,
+              )
+            }
+            busy={busy}
+          />
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
@@ -264,9 +294,6 @@ function ActionButton({
     <button
       type="button"
       onClick={onClick}
-      // Label text is hidden below sm (<640px) so the bar fits five action
-      // buttons + count + close on phone screens. Icons stay (the title
-      // attribute also provides hover text on desktop).
       title={label}
       aria-label={label}
       className={cn(
@@ -282,38 +309,9 @@ function ActionButton({
   );
 }
 
-// ── Dialogs ──────────────────────────────────────────────────────────
-// Lightweight inline dialogs — none of these need their own files since
-// they're tightly coupled to the bulk-actions surface.
+// ── Dialog bodies ─────────────────────────────────────────────────────
 
-function ModalShell({
-  title,
-  children,
-  onCancel,
-}: {
-  title: string;
-  children: React.ReactNode;
-  onCancel: () => void;
-}) {
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={onCancel}
-    >
-      <div
-        className="w-full max-w-md rounded-lg border bg-card p-5 shadow-lg"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 className="mb-3 text-base font-semibold">{title}</h2>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function MoveLocationDialog({
+function MoveLocationBody({
   count,
   busy,
   onCancel,
@@ -326,7 +324,7 @@ function MoveLocationDialog({
 }) {
   const [locationId, setLocationId] = useState<string | null>(null);
   return (
-    <ModalShell title="Move to location" onCancel={onCancel}>
+    <div>
       <p className="mb-3 text-xs text-muted-foreground">
         All {count} selected assets will be moved. Each gets a
         LOCATION_TRANSFER movement record.
@@ -344,11 +342,11 @@ function MoveLocationDialog({
         onConfirm={() => locationId && onConfirm(locationId)}
         busy={busy}
       />
-    </ModalShell>
+    </div>
   );
 }
 
-function AssignUserDialog({
+function AssignUserBody({
   count,
   busy,
   onCancel,
@@ -359,43 +357,35 @@ function AssignUserDialog({
   onCancel: () => void;
   onConfirm: (userId: string | null) => void;
 }) {
-  const { data: users = [] } = useUsers();
-  // Special sentinel "unassign" — sent to backend as null.
-  const [selection, setSelection] = useState<string>("");
+  // null = nothing chosen yet, "" = "Unassign", otherwise an employee id.
+  const [selection, setSelection] = useState<string | null>(null);
+
   return (
-    <ModalShell title="Assign / unassign" onCancel={onCancel}>
+    <div>
       <p className="mb-3 text-xs text-muted-foreground">
         All {count} selected assets will be re-assigned. Picking
         &quot;Unassign&quot; clears the assignee and flips status to IDLE.
       </p>
-      <select
-        value={selection}
-        onChange={(e) => setSelection(e.target.value)}
-        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-      >
-        <option value="">— Select user or action —</option>
-        <option value="__unassign__">Unassign (clear assignee)</option>
-        <option disabled>──────────────</option>
-        {users.map((u) => (
-          <option key={u.id} value={u.id}>
-            {formatUserOption(u)}
-          </option>
-        ))}
-      </select>
+      <UserPicker
+        // No option has this value, so the placeholder shows until a choice is made.
+        value={selection ?? "not-chosen"}
+        onValueChange={setSelection}
+        placeholder="Choose an employee or unassign"
+        noneLabel="Unassign (clear assignee)"
+        aria-label="Select user or action"
+      />
       <DialogActions
         onCancel={onCancel}
-        confirmLabel={selection === "__unassign__" ? "Unassign" : "Assign"}
-        confirmDisabled={!selection || busy}
-        onConfirm={() =>
-          onConfirm(selection === "__unassign__" ? null : selection)
-        }
+        confirmLabel={selection === "" ? "Unassign" : "Assign"}
+        confirmDisabled={selection === null || busy}
+        onConfirm={() => onConfirm(selection || null)}
         busy={busy}
       />
-    </ModalShell>
+    </div>
   );
 }
 
-function ChangeConditionDialog({
+function ChangeConditionBody({
   count,
   busy,
   onCancel,
@@ -408,23 +398,18 @@ function ChangeConditionDialog({
 }) {
   const [condition, setCondition] = useState<Condition | "">("");
   return (
-    <ModalShell title="Change condition" onCancel={onCancel}>
+    <div>
       <p className="mb-3 text-xs text-muted-foreground">
         All {count} selected assets will have their physical condition updated.
         No movement record is created — condition is metadata, not a transfer.
       </p>
-      <select
+      <SelectField
         value={condition}
-        onChange={(e) => setCondition(e.target.value as Condition)}
-        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-      >
-        <option value="">— Select condition —</option>
-        {CONDITION_VALUES.map((c) => (
-          <option key={c} value={c}>
-            {c}
-          </option>
-        ))}
-      </select>
+        onValueChange={(v) => setCondition(v as Condition)}
+        options={CONDITION_OPTIONS}
+        placeholder="Select condition..."
+        aria-label="Condition"
+      />
       <DialogActions
         onCancel={onCancel}
         confirmLabel="Update"
@@ -432,11 +417,11 @@ function ChangeConditionDialog({
         onConfirm={() => condition && onConfirm(condition)}
         busy={busy}
       />
-    </ModalShell>
+    </div>
   );
 }
 
-function DeleteConfirmDialog({
+function DeleteConfirmBody({
   count,
   busy,
   onCancel,
@@ -448,7 +433,7 @@ function DeleteConfirmDialog({
   onConfirm: () => void;
 }) {
   return (
-    <ModalShell title="Delete selected assets?" onCancel={onCancel}>
+    <div>
       <p className="mb-2 text-sm">
         Soft-delete {count} asset{count === 1 ? "" : "s"}. They&apos;ll stop
         appearing in lists but their history is preserved.
@@ -466,7 +451,7 @@ function DeleteConfirmDialog({
         onConfirm={onConfirm}
         busy={busy}
       />
-    </ModalShell>
+    </div>
   );
 }
 

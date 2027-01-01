@@ -7,6 +7,9 @@ import type { PaginationMeta } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { usePermission } from "@/hooks/use-permission";
 import type { LabelTemplateItem, PrintJobItem } from "@/types/admin";
+import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 // ── Status badge colors ────────────────────────────────────────────
 const STATUS_COLORS: Record<string, string> = {
@@ -129,7 +132,12 @@ export default function PrintPage() {
 
   // ── Handlers ───────────────────────────────────────────────────
   const handleDeleteTemplate = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this template?")) return;
+    if (!(await confirmDialog({
+      title: "Delete template",
+      description: "Are you sure you want to delete this template?",
+      confirmLabel: "Delete",
+      destructive: true,
+    }))) return;
     try {
       await apiDelete(`/api/label-templates/${id}`);
       void fetchTemplates();
@@ -151,7 +159,7 @@ export default function PrintPage() {
       );
       const firstAsset = assetsRes.data[0];
       if (!firstAsset) {
-        alert("No assets available for preview");
+        toast.error("No assets available for preview");
         return;
       }
       // Fetch PDF as blob via authenticated request
@@ -164,7 +172,7 @@ export default function PrintPage() {
       const url = URL.createObjectURL(blob);
       window.open(url, "_blank");
     } catch {
-      alert("Failed to generate preview");
+      toast.error("Failed to generate preview");
     }
   };
 
@@ -213,12 +221,12 @@ export default function PrintPage() {
         <>
           {/* Toolbar */}
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            <input
+            <Input
               type="text"
               placeholder="Search templates..."
               value={templatesSearch}
               onChange={(e) => handleTemplatesSearchChange(e.target.value)}
-              className="w-full max-w-xs rounded-md border bg-background px-3 py-2 text-sm"
+              className="max-w-xs"
             />
             {canManage && (
               <button

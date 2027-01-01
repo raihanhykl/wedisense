@@ -6,6 +6,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { apiGet, apiDelete } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
 import { usePermission } from "@/hooks/use-permission";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -109,7 +110,7 @@ function InfoRow({ label, children }: { label: string; children: React.ReactNode
       <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground sm:w-40 sm:shrink-0 sm:text-sm sm:normal-case sm:tracking-normal">
         {label}
       </dt>
-      <dd className="break-words text-sm">{children}</dd>
+      <dd className="min-w-0 break-words text-sm">{children}</dd>
     </div>
   );
 }
@@ -130,13 +131,14 @@ export default function AssetDetailPage() {
 
   const handleDelete = useCallback(async () => {
     if (!asset) return;
-    if (
-      !confirm(
-        `Delete asset ${asset.assetNumber}? This cannot be undone — make sure you've recorded a DISPOSAL movement first if this asset has any history.`,
-      )
-    ) {
-      return;
-    }
+    const ok = await confirmDialog({
+      title: `Delete asset ${asset.assetNumber}?`,
+      description:
+        "This cannot be undone — make sure you've recorded a DISPOSAL movement first if this asset has any history.",
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
     setDeleting(true);
     try {
       await apiDelete(`/api/assets/${asset.id}`);
@@ -413,7 +415,7 @@ export default function AssetDetailPage() {
       {/* Metadata */}
       <div className="mt-6 rounded-lg border bg-card p-4 md:p-5">
         <h2 className="mb-4 text-lg font-semibold">Metadata</h2>
-        <dl className="grid gap-x-8 sm:grid-cols-3">
+        <dl className="grid gap-x-8 lg:grid-cols-3">
           <InfoRow label="Created By">
             {asset.createdBy?.name ?? "-"}
           </InfoRow>

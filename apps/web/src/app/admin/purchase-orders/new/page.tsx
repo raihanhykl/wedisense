@@ -25,6 +25,9 @@ import ProductPicker from "@/components/shared/product-picker";
 import CurrencySelect from "@/components/shared/currency-select";
 import MoneyInput from "@/components/shared/money-input";
 import { DEFAULT_CURRENCY } from "@/lib/currencies";
+import { Input, Textarea } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import type { PurchaseOrderDetail } from "@/types/admin";
 
 // ── PDF parse response (matches backend lib/odoo-pdf-parser.ts) ─────
@@ -391,8 +394,8 @@ export default function NewPurchaseOrderPage() {
 
       {/* Odoo PDF import panel (spec §2.3) */}
       <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex-1">
+        <div className="flex flex-col items-start justify-between gap-3 sm:flex-row">
+          <div className="sm:flex-1">
             <h2 className="text-sm font-semibold text-blue-900">
               Import from Odoo PDF (optional)
             </h2>
@@ -407,34 +410,23 @@ export default function NewPurchaseOrderPage() {
                 descriptions and uncommon layouts. Regex is the offline
                 fallback when OPENROUTER_API_KEY isn't set or for
                 privacy-sensitive parses. */}
-            <fieldset className="mt-3 flex items-center gap-3">
-              <legend className="sr-only">Parser engine</legend>
+            <RadioGroup
+              value={parseMode}
+              onValueChange={(v) => setParseMode(v as "ai" | "regex")}
+              disabled={pdfState === "parsing"}
+              className="mt-3 flex flex-wrap items-center gap-3"
+              aria-label="Parser engine"
+            >
               <span className="text-xs font-medium text-blue-900">Parser:</span>
               <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-blue-900">
-                <input
-                  type="radio"
-                  name="parseMode"
-                  value="ai"
-                  checked={parseMode === "ai"}
-                  onChange={() => setParseMode("ai")}
-                  disabled={pdfState === "parsing"}
-                  className="h-3 w-3"
-                />
+                <RadioGroupItem value="ai" />
                 <span>AI <span className="text-blue-700">(smart, slower, API-backed)</span></span>
               </label>
               <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-blue-900">
-                <input
-                  type="radio"
-                  name="parseMode"
-                  value="regex"
-                  checked={parseMode === "regex"}
-                  onChange={() => setParseMode("regex")}
-                  disabled={pdfState === "parsing"}
-                  className="h-3 w-3"
-                />
+                <RadioGroupItem value="regex" />
                 <span>Regex <span className="text-blue-700">(offline, ~70-90% accurate)</span></span>
               </label>
-            </fieldset>
+            </RadioGroup>
           </div>
           <input
             ref={fileInputRef}
@@ -447,7 +439,7 @@ export default function NewPurchaseOrderPage() {
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={pdfState === "parsing"}
-            className="inline-flex items-center gap-1.5 rounded-md border border-blue-300 bg-white px-3 py-1.5 text-xs font-medium text-blue-900 hover:bg-blue-100 disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-blue-300 bg-white px-3 py-1.5 text-xs font-medium text-blue-900 hover:bg-blue-100 disabled:opacity-50"
           >
             {pdfState === "parsing" ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -592,29 +584,36 @@ export default function NewPurchaseOrderPage() {
           <div className="grid gap-3 md:grid-cols-2">
             <div className="md:col-span-2">
               <label className="block text-sm font-medium">Name</label>
-              <input
-                type="text"
+              <Input
                 {...register("name")}
                 placeholder="Friendly label, e.g. Laptop pengadaan 2026 Q2"
-                className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+                className="mt-1"
               />
             </div>
             <div className="md:col-span-2">
               <label className="block text-sm font-medium">Description</label>
-              <textarea
+              <Textarea
                 {...register("description")}
                 rows={2}
-                className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+                className="mt-1"
               />
             </div>
             <div>
               <label className="block text-sm font-medium">
                 PO date <span className="text-red-600">*</span>
               </label>
-              <input
-                type="date"
-                {...register("poDate")}
-                className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+              <Controller
+                name="poDate"
+                control={control}
+                render={({ field }) => (
+                  <DatePicker
+                    value={field.value ?? ""}
+                    onValueChange={field.onChange}
+                    invalid={!!errors.poDate}
+                    className="mt-1"
+                    aria-label="PO date"
+                  />
+                )}
               />
               {errors.poDate && (
                 <p className="mt-1 text-xs text-red-600">{errors.poDate.message}</p>
@@ -622,10 +621,17 @@ export default function NewPurchaseOrderPage() {
             </div>
             <div>
               <label className="block text-sm font-medium">Expected delivery</label>
-              <input
-                type="date"
-                {...register("expectedDeliveryDate")}
-                className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+              <Controller
+                name="expectedDeliveryDate"
+                control={control}
+                render={({ field }) => (
+                  <DatePicker
+                    value={field.value ?? ""}
+                    onValueChange={field.onChange}
+                    className="mt-1"
+                    aria-label="Expected delivery date"
+                  />
+                )}
               />
               {errors.expectedDeliveryDate && (
                 <p className="mt-1 text-xs text-red-600">
@@ -641,19 +647,20 @@ export default function NewPurchaseOrderPage() {
                 render={({ field }) => (
                   <CurrencySelect
                     value={field.value}
-                    onChange={field.onChange}
+                    onValueChange={field.onChange}
                     className="mt-1"
+                    aria-label="Currency"
                   />
                 )}
               />
             </div>
             <div>
               <label className="block text-sm font-medium">PO document URL</label>
-              <input
+              <Input
                 type="url"
                 {...register("poUrl")}
                 placeholder="https://… (optional)"
-                className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+                className="mt-1"
               />
               {errors.poUrl && (
                 <p className="mt-1 text-xs text-red-600">{errors.poUrl.message}</p>
@@ -720,11 +727,10 @@ export default function NewPurchaseOrderPage() {
         {/* Notes */}
         <fieldset className="rounded-lg border bg-card p-4">
           <legend className="px-2 text-sm font-medium">Notes</legend>
-          <textarea
+          <Textarea
             {...register("notes")}
             rows={3}
             placeholder="Optional internal notes."
-            className="w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
           />
         </fieldset>
 
@@ -842,12 +848,12 @@ function ItemRow({
         {/* Qty */}
         <div className="md:col-span-1">
           <label className="block text-xs font-medium text-muted-foreground">Qty</label>
-          <input
+          <Input
             type="number"
             min={1}
             step={1}
             {...register(`items.${idx}.qty`)}
-            className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm outline-none focus:border-primary"
+            className="mt-1"
           />
           {rowErrors?.qty && (
             <p className="mt-1 text-[10px] text-red-600">{rowErrors.qty.message}</p>
@@ -881,26 +887,26 @@ function ItemRow({
         {/* Discount % */}
         <div className="md:col-span-1">
           <label className="block text-xs font-medium text-muted-foreground">Disc %</label>
-          <input
+          <Input
             type="number"
             min={0}
             max={100}
             step={0.01}
             {...register(`items.${idx}.discountPercent`)}
-            className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm outline-none focus:border-primary"
+            className="mt-1"
           />
         </div>
 
         {/* Tax % */}
         <div className="md:col-span-1">
           <label className="block text-xs font-medium text-muted-foreground">Tax %</label>
-          <input
+          <Input
             type="number"
             min={0}
             max={100}
             step={0.01}
             {...register(`items.${idx}.taxPercent`)}
-            className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm outline-none focus:border-primary"
+            className="mt-1"
           />
         </div>
 

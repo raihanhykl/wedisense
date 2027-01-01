@@ -8,6 +8,7 @@ import Breadcrumb from "@/components/shared/breadcrumb";
 import { apiGet, apiPost } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { usePermission } from "@/hooks/use-permission";
+import { Input } from "@/components/ui/input";
 import AssetLocationFields from "@/components/shared/asset-location-fields";
 import BarcodeScanner from "@/components/barcode/barcode-scanner";
 import type { ProcurementBatchDetail } from "@/types/admin";
@@ -361,13 +362,12 @@ export default function AddBatchAssetsPage() {
                         <label className="block text-xs font-medium text-muted-foreground">
                           Asset name <span className="text-red-600">*</span>
                         </label>
-                        <input
-                          type="text"
+                        <Input
                           value={row.name}
                           onChange={(e) =>
                             updateRow(idx, { name: e.target.value })
                           }
-                          className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm outline-none focus:border-primary"
+                          className="mt-1"
                         />
                       </div>
                       <div className="md:col-span-5">
@@ -375,16 +375,13 @@ export default function AddBatchAssetsPage() {
                           Serial number
                         </label>
                         <div className="mt-1 flex gap-1">
-                          <input
-                            type="text"
+                          <Input
                             value={row.serialNumber}
                             onChange={(e) =>
                               updateRow(idx, { serialNumber: e.target.value })
                             }
                             placeholder="Optional"
-                            className={`flex-1 rounded-md border bg-background px-2 py-1.5 text-sm outline-none focus:border-primary ${
-                              dupSerial ? "border-red-500" : ""
-                            }`}
+                            className={`flex-1 ${dupSerial ? "border-red-500" : ""}`}
                           />
                           <button
                             type="button"

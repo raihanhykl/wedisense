@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AlertTriangle, ChevronDown, Plus, Trash2 } from "lucide-react";
@@ -11,6 +11,10 @@ import { getApiErrorMessage } from "@/lib/error";
 import { cn } from "@/lib/utils";
 import PasswordInput from "@/components/shared/password-input";
 import LocationTreePicker from "@/components/shared/location-tree-picker";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { SelectField } from "@/components/ui/select-field";
 import type {
   UserListItem,
   Role,
@@ -150,6 +154,7 @@ export default function UserFormDialog({
     register,
     handleSubmit,
     reset,
+    control,
     formState: { errors },
   } = useForm<UserFormValues>({
     resolver: zodResolver(schema),
@@ -455,17 +460,13 @@ export default function UserFormDialog({
     }
   };
 
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-
-      <div className="relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border bg-card p-6 shadow-lg">
-        <h2 className="mb-1 text-lg font-semibold">
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-lg p-6">
+        <DialogTitle>
           {isEditing ? "Edit Employee" : "Add Employee"}
-        </h2>
-        <p className="mb-4 text-xs text-muted-foreground">
+        </DialogTitle>
+        <p className="mt-1 mb-4 text-xs text-muted-foreground">
           {hasExistingAccount
             ? "This employee has a login account."
             : "Employee record for asset assignment and handover forms. A login account is optional."}
@@ -474,13 +475,11 @@ export default function UserFormDialog({
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           {/* Name */}
           <div>
-            <label className="mb-1 block text-sm font-medium">Name</label>
-            <input
+            <label htmlFor="ufd-name" className="mb-1 block text-sm font-medium">Name</label>
+            <Input
+              id="ufd-name"
               {...register("name")}
-              className={cn(
-                "w-full rounded-md border bg-background px-3 py-2 text-sm",
-                errors.name && "border-destructive",
-              )}
+              className={errors.name ? "border-destructive" : undefined}
             />
             {errors.name && (
               <p className="mt-1 text-xs text-destructive">
@@ -492,19 +491,19 @@ export default function UserFormDialog({
           {/* Employee ID + Phone */}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="mb-1 block text-sm font-medium">
+              <label htmlFor="ufd-empId" className="mb-1 block text-sm font-medium">
                 Employee ID
               </label>
-              <input
+              <Input
+                id="ufd-empId"
                 {...register("employeeId")}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium">Phone</label>
-              <input
+              <label htmlFor="ufd-phone" className="mb-1 block text-sm font-medium">Phone</label>
+              <Input
+                id="ufd-phone"
                 {...register("phone")}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -515,13 +514,10 @@ export default function UserFormDialog({
               Job position
               <span className="ml-1 font-normal text-muted-foreground">(optional)</span>
             </label>
-            <input
+            <Input
               id="user-job-position"
               {...register("jobPosition")}
-              className={cn(
-                "w-full rounded-md border bg-background px-3 py-2 text-sm",
-                errors.jobPosition && "border-destructive",
-              )}
+              className={errors.jobPosition ? "border-destructive" : undefined}
             />
             {errors.jobPosition && (
               <p className="mt-1 text-xs text-destructive">
@@ -532,22 +528,24 @@ export default function UserFormDialog({
 
           {/* Status */}
           <div>
-            <label className="mb-1 block text-sm font-medium">Status</label>
-            <select
-              {...register("status")}
-              className={cn(
-                "w-full rounded-md border bg-background px-3 py-2 text-sm",
-                errors.status && "border-destructive",
+            <label htmlFor="ufd-status" className="mb-1 block text-sm font-medium">Status</label>
+            <Controller
+              control={control}
+              name="status"
+              render={({ field }) => (
+                <SelectField
+                  id="ufd-status"
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  options={STATUS_OPTIONS.map((s) => ({
+                    value: s,
+                    label: s.charAt(0) + s.slice(1).toLowerCase(),
+                  }))}
+                  invalid={!!errors.status}
+                  aria-label="Status"
+                />
               )}
-            >
-              {STATUS_OPTIONS.map((s) => (
-                <option key={s} value={s}>
-                  {/* Render as "Active" but submit the enum literal
-                      "ACTIVE" so the backend accepts it directly. */}
-                  {s.charAt(0) + s.slice(1).toLowerCase()}
-                </option>
-              ))}
-            </select>
+            />
             {errors.status && (
               <p className="mt-1 text-xs text-destructive">
                 {errors.status.message}
@@ -557,19 +555,17 @@ export default function UserFormDialog({
 
           {/* Email — optional for a plain employee, required for an account. */}
           <div>
-            <label className="mb-1 block text-sm font-medium">
+            <label htmlFor="ufd-email" className="mb-1 block text-sm font-medium">
               Email
               {!willHaveAccount && (
                 <span className="ml-1 font-normal text-muted-foreground">(optional)</span>
               )}
             </label>
-            <input
+            <Input
+              id="ufd-email"
               type="email"
               {...register("email")}
-              className={cn(
-                "w-full rounded-md border bg-background px-3 py-2 text-sm",
-                errors.email && "border-destructive",
-              )}
+              className={errors.email ? "border-destructive" : undefined}
             />
             {errors.email && (
               <p className="mt-1 text-xs text-destructive">
@@ -582,11 +578,11 @@ export default function UserFormDialog({
           {!hasExistingAccount && (
             <div className="rounded-md border p-3" data-tour="user-create-account">
               <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={createAccount}
-                  onChange={(e) => setCreateAccount(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-gray-300"
+                  onCheckedChange={setCreateAccount}
+                  aria-label="Create login account"
+                  className="mt-0.5"
                 />
                 <span>
                   <span className="font-medium">Create login account</span>
@@ -650,23 +646,22 @@ export default function UserFormDialog({
                       <div className="flex items-start gap-2">
                         <div className="flex-1 space-y-2">
                           {/* Role select */}
-                          <select
+                          <SelectField
                             value={a.roleId ?? ""}
-                            onChange={(e) =>
+                            onValueChange={(v) =>
                               updateAssignment(a.localId, {
-                                roleId: e.target.value || null,
+                                roleId: v || null,
                               })
                             }
-                            className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
-                          >
-                            <option value="">Select role…</option>
-                            {roles.map((role) => (
-                              <option key={role.id} value={role.id}>
-                                {role.name}
-                                {role.isSystem ? " (system)" : ""}
-                              </option>
-                            ))}
-                          </select>
+                            options={[
+                              { value: "", label: "Select role…" },
+                              ...roles.map((role) => ({
+                                value: role.id,
+                                label: `${role.name}${role.isSystem ? " (system)" : ""}`,
+                              })),
+                            ]}
+                            aria-label="Role"
+                          />
                           {/* Location scope picker — tree, not flat
                               dropdown. `null` value = global scope. */}
                           <LocationTreePicker
@@ -820,7 +815,7 @@ export default function UserFormDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

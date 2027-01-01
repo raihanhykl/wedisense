@@ -1,9 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
-import { Settings, X } from "lucide-react";
+import { Settings } from "lucide-react";
 import { useScanSettings } from "@/lib/scan-settings";
 import { cn } from "@/lib/utils";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 interface ScanSettingsDialogProps {
   open: boolean;
@@ -22,45 +26,15 @@ export default function ScanSettingsDialog({
 }: ScanSettingsDialogProps) {
   const [settings, setSettings] = useScanSettings();
 
-  useEffect(() => {
-    if (!open) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="scan-settings-title"
-    >
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-sm space-y-4 p-6">
+        <div className="flex items-center gap-2">
+          <Settings className="h-4 w-4 text-muted-foreground" />
+          <DialogTitle>Scan settings</DialogTitle>
+        </div>
 
-      <div className="relative z-10 w-full max-w-sm rounded-lg border bg-card shadow-lg">
-        <header className="flex items-center justify-between border-b px-5 py-3">
-          <div className="flex items-center gap-2">
-            <Settings className="h-4 w-4 text-muted-foreground" />
-            <h2 id="scan-settings-title" className="text-base font-semibold">
-              Scan settings
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </header>
-
-        <div className="space-y-4 px-5 py-4">
+        <div className="space-y-4">
           <ToggleRow
             label="Sound"
             description="Play a short beep when a barcode is captured."
@@ -75,7 +49,7 @@ export default function ScanSettingsDialog({
           />
         </div>
 
-        <footer className="flex justify-end border-t px-5 py-3">
+        <div className="flex justify-end border-t pt-3">
           <button
             type="button"
             onClick={onClose}
@@ -83,9 +57,9 @@ export default function ScanSettingsDialog({
           >
             Done
           </button>
-        </footer>
-      </div>
-    </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

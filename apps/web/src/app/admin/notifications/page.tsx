@@ -7,6 +7,7 @@ import type { PaginationMeta } from "@/lib/api";
 import { relativeTime } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 import type { NotificationItem, NotificationType } from "@/types/admin";
+import { SelectField } from "@/components/ui/select-field";
 
 // ── Type badge helpers ──────────────────────────────────────────────
 const TYPE_COLORS: Record<string, string> = {
@@ -35,6 +36,12 @@ function TypeBadge({ type }: { type: string }) {
     </span>
   );
 }
+
+const READ_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "", label: "All" },
+  { value: "false", label: "Unread" },
+  { value: "true", label: "Read" },
+];
 
 const TYPE_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "", label: "All Types" },
@@ -151,28 +158,20 @@ export default function NotificationsPage() {
 
       {/* Filters */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <select
+        <SelectField
           value={typeFilter}
-          onChange={(e) => handleTypeChange(e.target.value)}
-          className="rounded-md border bg-background px-3 py-2 text-sm"
+          onValueChange={handleTypeChange}
+          options={TYPE_OPTIONS}
           data-tour="notification-type-filter"
-        >
-          {TYPE_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-        <select
+          className="w-56"
+        />
+        <SelectField
           value={readFilter}
-          onChange={(e) => handleReadChange(e.target.value)}
-          className="rounded-md border bg-background px-3 py-2 text-sm"
+          onValueChange={handleReadChange}
+          options={READ_OPTIONS}
           data-tour="notification-read-filter"
-        >
-          <option value="">All</option>
-          <option value="false">Unread</option>
-          <option value="true">Read</option>
-        </select>
+          className="w-36"
+        />
       </div>
 
       {/* Error banner */}

@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, FolderTree, Search, X } from "lucide-react";
-import { useOutsideClick } from "@/hooks/use-outside-click";
+import { triggerClass } from "@/components/ui/field-styles";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
 // ── Category tree picker ─────────────────────────────────────────────
@@ -82,8 +83,6 @@ export default function CategoryTreePicker({
 }: CategoryTreePickerProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const containerRef = useRef<HTMLDivElement>(null);
-  useOutsideClick(containerRef, () => setOpen(false), open);
 
   const tree = useMemo(() => {
     const excluded = excludeId ? collectSubtreeIds(excludeId, categories) : new Set<string>();
@@ -155,40 +154,39 @@ export default function CategoryTreePicker({
     setQuery("");
   };
 
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (!next) setQuery("");
+  };
+
   return (
-    <div ref={containerRef} className={cn("relative", className)}>
-      <button
-        id={id}
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        className="inline-flex w-full items-center justify-between gap-2 rounded-md border bg-background px-3 py-2 text-sm hover:bg-accent focus:outline-none focus:ring-2 focus:ring-primary/50"
-        data-tour={dataTour}
-      >
-        <span className="flex min-w-0 items-center gap-1.5">
+    <div className={cn("relative", className)}>
+      <Popover open={open} onOpenChange={handleOpenChange}>
+        <PopoverTrigger
+          type="button"
+          id={id}
+          className={cn(triggerClass, "gap-1.5")}
+          data-tour={dataTour}
+        >
           <FolderTree className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          <span className={cn("truncate", !selectedLabel && "text-muted-foreground")}>
+          <span className={cn("min-w-0 flex-1 truncate text-left", !selectedLabel && "text-muted-foreground")}>
             {selectedLabel ?? placeholder}
           </span>
-        </span>
-        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-      </button>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+        </PopoverTrigger>
 
-      {open && (
-        <div className="absolute left-0 z-40 mt-1 w-full min-w-[18rem] rounded-md border bg-card shadow-lg">
-          {/* Search */}
-          <div className="border-b p-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <input
-                autoFocus
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search categories..."
-                className="w-full rounded-md border bg-background py-1.5 pl-7 pr-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
-              />
-            </div>
+        <PopoverContent className="w-[max(var(--radix-popover-trigger-width),18rem)] max-w-[calc(100vw-1rem)]">
+          <div className="flex items-center gap-2 border-b px-3">
+            <Search className="h-4 w-4 shrink-0 opacity-50" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              // The picker often sits in a form: Enter must not submit it.
+              onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+              placeholder="Search categories…"
+              aria-label="Search categories"
+              className="h-10 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+            />
           </div>
 
           {/* Clear option */}
@@ -206,7 +204,7 @@ export default function CategoryTreePicker({
           </button>
 
           {/* Tree */}
-          <div className="max-h-72 overflow-y-auto py-1">
+          <div className="max-h-72 overflow-y-auto overscroll-contain py-1">
             {filteredTree.length === 0 ? (
               <p className="px-3 py-4 text-center text-xs text-muted-foreground">
                 {query ? `No categories match "${query}"` : "No categories available."}
@@ -228,8 +226,8 @@ export default function CategoryTreePicker({
               </ul>
             )}
           </div>
-        </div>
-      )}
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
@@ -243,7 +241,7 @@ interface TreeNodeProps {
   depth: number;
   selectedId: string | null;
   forceExpand: boolean;
-  onSelect: (id: string) => void;
+  onSelect: (id: string | null) => void;
 }
 
 function TreeNode({ node, depth, selectedId, forceExpand, onSelect }: TreeNodeProps) {

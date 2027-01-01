@@ -9,6 +9,8 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input, Textarea } from "@/components/ui/input";
 import Link from "next/link";
 import { toast } from "sonner";
 import { apiGet, apiPut } from "@/lib/api";
@@ -250,22 +252,20 @@ export default function TourEditPage({ params }: PageProps) {
               <label className="mb-1 block text-sm font-medium" htmlFor="tour-name">
                 Tour name <span className="text-destructive">*</span>
               </label>
-              <input
+              <Input
                 id="tour-name"
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
               />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium" htmlFor="tour-role">
                 Role
               </label>
-              <input
+              <Input
                 id="tour-role"
                 value={tour.roleName}
                 disabled
-                className="w-full rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground"
               />
             </div>
           </div>
@@ -274,22 +274,19 @@ export default function TourEditPage({ params }: PageProps) {
             <label className="mb-1 block text-sm font-medium" htmlFor="tour-desc">
               Description
             </label>
-            <textarea
+            <Textarea
               id="tour-desc"
               value={draftDescription}
               onChange={(e) => setDraftDescription(e.target.value)}
               rows={2}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
             />
           </div>
 
           <div className="flex items-center gap-2">
-            <input
+            <Checkbox
               id="tour-active"
-              type="checkbox"
               checked={draftIsActive}
-              onChange={(e) => setDraftIsActive(e.target.checked)}
-              className="h-4 w-4 rounded border-gray-300 accent-primary"
+              onCheckedChange={setDraftIsActive}
             />
             <label htmlFor="tour-active" className="text-sm font-medium">
               Active (shown to users on this role)

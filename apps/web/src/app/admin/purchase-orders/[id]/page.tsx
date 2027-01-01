@@ -27,6 +27,14 @@ import {
   PurchaseOrderStatusBadge,
 } from "@/components/shared/procurement-status-badge";
 import Breadcrumb from "@/components/shared/breadcrumb";
+import { Input, Textarea } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import type {
   PurchaseOrderBatchSummary,
   PurchaseOrderDetail,
@@ -94,20 +102,12 @@ function CancelDialog({ open, onClose, onConfirm, busy }: CancelDialogProps) {
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
 
-  if (!open) return null;
-
   const valid = reason.trim().length >= 5;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-md rounded-lg bg-card p-5 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 className="text-lg font-semibold">Cancel purchase order</h2>
+    <Dialog open={open} onOpenChange={(o) => { if (!o && !busy) { setReason(""); setTouched(false); onClose(); } }}>
+      <DialogContent className="max-w-md p-5">
+        <DialogTitle>Cancel purchase order</DialogTitle>
         <p className="mt-1 text-sm text-muted-foreground">
           The cancellation is permanent. The reason will be appended to the
           PO&apos;s notes and recorded in the audit log.
@@ -115,12 +115,12 @@ function CancelDialog({ open, onClose, onConfirm, busy }: CancelDialogProps) {
         <label className="mt-4 block text-sm font-medium">
           Reason <span className="text-red-600">*</span>
         </label>
-        <textarea
+        <Textarea
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           onBlur={() => setTouched(true)}
           rows={3}
-          className="mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+          className="mt-1"
           placeholder="Why is this PO being cancelled? (min. 5 characters)"
         />
         {touched && !valid && (
@@ -131,7 +131,7 @@ function CancelDialog({ open, onClose, onConfirm, busy }: CancelDialogProps) {
         <div className="mt-4 flex items-center justify-end gap-2">
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => { setReason(""); setTouched(false); onClose(); }}
             disabled={busy}
             className="rounded-md border px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-50"
           >
@@ -147,8 +147,8 @@ function CancelDialog({ open, onClose, onConfirm, busy }: CancelDialogProps) {
             Cancel PO
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -178,8 +178,6 @@ function EditDialog({ open, po, onClose, onSaved }: EditDialogProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!open) return null;
-
   const handleSave = async () => {
     setBusy(true);
     setError(null);
@@ -207,15 +205,9 @@ function EditDialog({ open, po, onClose, onSaved }: EditDialogProps) {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-2xl rounded-lg bg-card p-5 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 className="text-lg font-semibold">Edit purchase order</h2>
+    <Dialog open={open} onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
+      <DialogContent className="max-w-2xl p-5">
+        <DialogTitle>Edit purchase order</DialogTitle>
         <p className="mt-1 text-sm text-muted-foreground">
           Vendor + items are locked here. Use Close / Cancel for status
           changes.
@@ -224,51 +216,48 @@ function EditDialog({ open, po, onClose, onSaved }: EditDialogProps) {
         <div className="mt-4 grid gap-3 md:grid-cols-2">
           <div className="md:col-span-2">
             <label className="block text-sm font-medium">Name</label>
-            <input
-              type="text"
+            <Input
               value={form.name}
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-              className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+              className="mt-1"
             />
           </div>
           <div className="md:col-span-2">
             <label className="block text-sm font-medium">Description</label>
-            <textarea
+            <Textarea
               value={form.description}
               onChange={(e) =>
                 setForm((f) => ({ ...f, description: e.target.value }))
               }
               rows={2}
-              className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+              className="mt-1"
             />
           </div>
           <div>
             <label className="block text-sm font-medium">Expected delivery</label>
-            <input
-              type="date"
+            <DatePicker
               value={form.expectedDeliveryDate}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, expectedDeliveryDate: e.target.value }))
-              }
-              className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+              onValueChange={(v) => setForm((f) => ({ ...f, expectedDeliveryDate: v }))}
+              className="mt-1"
+              aria-label="Expected delivery date"
             />
           </div>
           <div>
             <label className="block text-sm font-medium">PO document URL</label>
-            <input
+            <Input
               type="url"
               value={form.poUrl}
               onChange={(e) => setForm((f) => ({ ...f, poUrl: e.target.value }))}
-              className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+              className="mt-1"
             />
           </div>
           <div className="md:col-span-2">
             <label className="block text-sm font-medium">Notes</label>
-            <textarea
+            <Textarea
               value={form.notes}
               onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
               rows={3}
-              className="mt-1 w-full rounded-md border bg-background px-3 py-1.5 text-sm outline-none focus:border-primary"
+              className="mt-1"
             />
           </div>
         </div>
@@ -298,8 +287,8 @@ function EditDialog({ open, po, onClose, onSaved }: EditDialogProps) {
             Save changes
           </button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -379,9 +368,13 @@ export default function PurchaseOrderDetailPage() {
 
   const handleDelete = async () => {
     if (!po) return;
-    if (!window.confirm(`Delete purchase order ${po.poNumber}? This cannot be undone.`)) {
-      return;
-    }
+    const confirmed = await confirmDialog({
+      title: "Delete purchase order",
+      description: `Delete purchase order ${po.poNumber}? This cannot be undone.`,
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!confirmed) return;
     setBusyAction("delete");
     setActionError(null);
     try {

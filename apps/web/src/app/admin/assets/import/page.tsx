@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { toast } from "sonner";
 import api from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { cn } from "@/lib/utils";
@@ -122,7 +123,7 @@ async function downloadErrorReport(errors: AssetImportError[]): Promise<void> {
     document.body.removeChild(anchor);
     URL.revokeObjectURL(blobUrl);
   } catch (err) {
-    window.alert(getApiErrorMessage(err, "Failed to download error report"));
+    toast.error(getApiErrorMessage(err, "Failed to download error report"));
   }
 }
 
@@ -325,7 +326,7 @@ function StepIndicator({ current }: { current: Step }) {
             {s.label}
           </span>
           {i < steps.length - 1 && (
-            <div className="mx-4 h-px w-12 bg-muted" />
+            <div className="mx-2 h-px w-4 bg-muted sm:mx-4 sm:w-12" />
           )}
         </div>
       ))}

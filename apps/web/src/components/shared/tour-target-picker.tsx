@@ -6,10 +6,18 @@
  * admins can pick a target element without remembering exact selectors.
  */
 
-import { useState, useRef, useEffect, useId } from "react";
+import { useState, useId } from "react";
 import { TOUR_TARGET_REGISTRY } from "@/lib/tour-registry";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+
+const TARGET_OPTIONS = TOUR_TARGET_REGISTRY.map((e) => ({
+  value: e.value,
+  label: e.value,
+  hint: e.description,
+}));
 
 interface TourTargetPickerProps {
   value: string;
@@ -34,41 +42,15 @@ export default function TourTargetPicker({
   id,
   hasError = false,
 }: TourTargetPickerProps) {
-  const [search, setSearch] = useState("");
-  const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"dropdown" | "raw">(
     // Start in raw mode if the current value is not a registry entry
     TOUR_TARGET_REGISTRY.some((e) => e.value === value) || value === ""
       ? "dropdown"
       : "raw",
   );
-  const containerRef = useRef<HTMLDivElement>(null);
   const inputId = useId();
 
-  const filtered = TOUR_TARGET_REGISTRY.filter(
-    (e) =>
-      e.value.includes(search.toLowerCase()) ||
-      (e.description?.toLowerCase().includes(search.toLowerCase()) ?? false),
-  );
-
   const resolvedSelector = value ? buildSelector(value) : "";
-
-  // Close dropdown on outside click
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, []);
-
-  const handleSelect = (entryValue: string) => {
-    onChange(entryValue);
-    setSearch("");
-    setOpen(false);
-  };
 
   const handleVerify = () => {
     if (!resolvedSelector) {
@@ -88,7 +70,7 @@ export default function TourTargetPicker({
   };
 
   return (
-    <div ref={containerRef} className="space-y-1.5">
+    <div className="space-y-1.5">
       {/* Mode toggle */}
       <div className="flex gap-2 text-xs">
         <button
@@ -118,63 +100,24 @@ export default function TourTargetPicker({
       </div>
 
       {mode === "dropdown" ? (
-        <div className="relative">
-          {/* Trigger / search input */}
-          <input
-            id={id ?? inputId}
-            type="text"
-            value={open ? search : value}
-            placeholder="Search data-tour values..."
-            autoComplete="off"
-            onFocus={() => {
-              setSearch("");
-              setOpen(true);
-            }}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setOpen(true);
-            }}
-            className={cn(
-              "w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50",
-              hasError && "border-destructive focus:ring-destructive/50",
-            )}
-          />
-          {/* Dropdown list */}
-          {open && (
-            <div className="absolute z-50 mt-1 max-h-52 w-full overflow-y-auto rounded-md border bg-popover shadow-lg">
-              {filtered.length === 0 ? (
-                <p className="px-3 py-2 text-xs text-muted-foreground">No matches</p>
-              ) : (
-                filtered.map((e) => (
-                  <button
-                    key={e.value}
-                    type="button"
-                    onClick={() => handleSelect(e.value)}
-                    className={cn(
-                      "flex w-full flex-col items-start px-3 py-2 text-left text-xs hover:bg-accent",
-                      e.value === value && "bg-accent/50 font-medium",
-                    )}
-                  >
-                    <span className="font-mono">{e.value}</span>
-                    {e.description && (
-                      <span className="text-muted-foreground">{e.description}</span>
-                    )}
-                  </button>
-                ))
-              )}
-            </div>
-          )}
-        </div>
+        <SelectField
+          id={id ?? inputId}
+          value={value}
+          onValueChange={onChange}
+          options={TARGET_OPTIONS}
+          placeholder="Choose an element"
+          invalid={hasError}
+        />
       ) : (
-        <input
+        <Input
           id={id ?? inputId}
           type="text"
           value={value}
           placeholder="e.g. [data-tour='asset-list'] or .my-selector"
           onChange={(e) => onChange(e.target.value)}
           className={cn(
-            "w-full rounded-md border bg-background px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-primary/50",
-            hasError && "border-destructive focus:ring-destructive/50",
+            "font-mono",
+            hasError && "border-destructive focus-visible:ring-destructive/50",
           )}
         />
       )}

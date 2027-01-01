@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { apiPost, apiPut } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
-import { cn } from "@/lib/utils";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Input, Textarea } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import type { VendorListItem } from "@/types/admin";
 
 // Vendor create / edit dialog — full-field form (unlike the inline
@@ -59,6 +61,7 @@ export default function VendorFormDialog({
     register,
     handleSubmit,
     reset,
+    control,
     formState: { errors },
   } = useForm<VendorFormValues>({
     resolver: zodResolver(vendorSchema),
@@ -142,28 +145,20 @@ export default function VendorFormDialog({
     }
   };
 
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-2xl p-6">
+        <DialogTitle>{isEditing ? "Edit Vendor" : "Add Vendor"}</DialogTitle>
 
-      <div className="relative z-10 max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg border bg-card p-6 shadow-lg">
-        <h2 className="mb-4 text-lg font-semibold">
-          {isEditing ? "Edit Vendor" : "Add Vendor"}
-        </h2>
-
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={handleSubmit(onSubmit)} className="mt-4 space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium">
+            <label htmlFor="vendor-name" className="mb-1 block text-sm font-medium">
               Vendor name <span className="text-destructive">*</span>
             </label>
-            <input
+            <Input
+              id="vendor-name"
               {...register("name")}
-              className={cn(
-                "w-full rounded-md border bg-background px-3 py-2 text-sm",
-                errors.name && "border-destructive",
-              )}
+              className={errors.name ? "border-destructive" : undefined}
             />
             {errors.name && (
               <p className="mt-1 text-xs text-destructive">
@@ -174,13 +169,13 @@ export default function VendorFormDialog({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-sm font-medium">
+              <label htmlFor="vendor-taxId" className="mb-1 block text-sm font-medium">
                 Tax ID (NPWP)
               </label>
-              <input
+              <Input
+                id="vendor-taxId"
                 {...register("taxId")}
                 placeholder="00.000.000.0-000.000"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
               {errors.taxId && (
                 <p className="mt-1 text-xs text-destructive">
@@ -190,24 +185,22 @@ export default function VendorFormDialog({
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-medium">
+              <label htmlFor="vendor-contact" className="mb-1 block text-sm font-medium">
                 Contact person
               </label>
-              <input
+              <Input
+                id="vendor-contact"
                 {...register("contactPerson")}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-medium">Email</label>
-              <input
+              <label htmlFor="vendor-email" className="mb-1 block text-sm font-medium">Email</label>
+              <Input
+                id="vendor-email"
                 type="email"
                 {...register("email")}
-                className={cn(
-                  "w-full rounded-md border bg-background px-3 py-2 text-sm",
-                  errors.email && "border-destructive",
-                )}
+                className={errors.email ? "border-destructive" : undefined}
               />
               {errors.email && (
                 <p className="mt-1 text-xs text-destructive">
@@ -217,39 +210,45 @@ export default function VendorFormDialog({
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-medium">Phone</label>
-              <input
+              <label htmlFor="vendor-phone" className="mb-1 block text-sm font-medium">Phone</label>
+              <Input
+                id="vendor-phone"
                 {...register("phone")}
                 placeholder="+62 21 ..."
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium">Address</label>
-            <textarea
+            <label htmlFor="vendor-address" className="mb-1 block text-sm font-medium">Address</label>
+            <Textarea
+              id="vendor-address"
               {...register("address")}
               rows={2}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium">Notes</label>
-            <textarea
+            <label htmlFor="vendor-notes" className="mb-1 block text-sm font-medium">Notes</label>
+            <Textarea
+              id="vendor-notes"
               {...register("notes")}
               rows={2}
               placeholder="Optional internal notes about this vendor."
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
             />
           </div>
 
           <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              {...register("isActive")}
-              className="h-4 w-4 rounded border"
+            <Controller
+              control={control}
+              name="isActive"
+              render={({ field }) => (
+                <Checkbox
+                  checked={field.value}
+                  onCheckedChange={field.onChange}
+                  aria-label="Active"
+                />
+              )}
             />
             <span>Active</span>
             <span className="text-xs text-muted-foreground">
@@ -282,7 +281,7 @@ export default function VendorFormDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

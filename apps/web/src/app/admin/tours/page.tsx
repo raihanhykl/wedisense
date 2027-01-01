@@ -14,6 +14,14 @@ import { getApiErrorMessage } from "@/lib/error";
 import { usePermission } from "@/hooks/use-permission";
 import type { TourDto } from "@/types/admin";
 import type { Role } from "@/types/admin";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { SelectField } from "@/components/ui/select-field";
+import { Input, Textarea } from "@/components/ui/input";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 // ── Create Tour Dialog ─────────────────────────────────────────────────────────
 
@@ -45,14 +53,6 @@ function CreateTourDialog({
     setRoleId(firstAvailable?.id ?? "");
   }, [open, roles, existingRoleIds]);
 
-  // ESC closes
-  useEffect(() => {
-    if (!open) return;
-    const h = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [open, onClose]);
-
   const availableRoles = roles.filter((r) => !existingRoleIds.has(r.id));
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -76,60 +76,52 @@ function CreateTourDialog({
     }
   };
 
-  if (!open) return null;
-
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="create-tour-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-    >
-      <div className="w-full max-w-md rounded-lg border bg-card p-6 shadow-lg">
-        <h2 id="create-tour-title" className="mb-4 text-lg font-semibold">
-          Create tour
-        </h2>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="space-y-4 p-6">
+        <DialogTitle>Create tour</DialogTitle>
 
         {availableRoles.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            All roles already have a tour. Edit an existing one instead.
-          </p>
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              All roles already have a tour. Edit an existing one instead.
+            </p>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-accent"
+              >
+                Close
+              </button>
+            </div>
+          </div>
         ) : (
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
             <div>
               <label className="mb-1 block text-sm font-medium" htmlFor="ct-role">
                 Role <span className="text-destructive">*</span>
               </label>
-              <select
+              <SelectField
                 id="ct-role"
                 value={roleId}
-                onChange={(e) => setRoleId(e.target.value)}
+                onValueChange={setRoleId}
+                options={availableRoles.map((r) => ({ value: r.id, label: r.name }))}
+                placeholder="Select a role"
                 required
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
-              >
-                <option value="" disabled>
-                  Select a role
-                </option>
-                {availableRoles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             <div>
               <label className="mb-1 block text-sm font-medium" htmlFor="ct-name">
                 Tour name <span className="text-destructive">*</span>
               </label>
-              <input
+              <Input
                 id="ct-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
                 placeholder="e.g. Admin Onboarding"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
               />
             </div>
 
@@ -137,12 +129,11 @@ function CreateTourDialog({
               <label className="mb-1 block text-sm font-medium" htmlFor="ct-desc">
                 Description
               </label>
-              <textarea
+              <Textarea
                 id="ct-desc"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={2}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
               />
             </div>
 
@@ -165,20 +156,8 @@ function CreateTourDialog({
             </div>
           </form>
         )}
-
-        {availableRoles.length === 0 && (
-          <div className="mt-4 flex justify-end">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-accent"
-            >
-              Close
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -217,9 +196,12 @@ export default function ToursAdminPage() {
 
   const handleDelete = async (tour: TourDto) => {
     if (
-      !window.confirm(
-        `Delete tour "${tour.name}" (${tour.roleName})? This will remove all steps and cannot be undone.`,
-      )
+      !(await confirmDialog({
+        title: `Delete tour "${tour.name}"`,
+        description: `Delete tour "${tour.name}" (${tour.roleName})? This will remove all steps and cannot be undone.`,
+        confirmLabel: "Delete",
+        destructive: true,
+      }))
     )
       return;
     try {

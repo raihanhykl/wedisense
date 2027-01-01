@@ -1,6 +1,10 @@
 "use client";
 
-import { X } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 interface ShortcutEntry {
   keys: string[]; // Each item rendered as a `kbd` chip.
@@ -18,33 +22,10 @@ export default function ShortcutsCheatSheet({
   onClose,
   shortcuts,
 }: ShortcutsCheatSheetProps) {
-  if (!open) return null;
-
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="shortcuts-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-md rounded-lg border bg-card p-5 shadow-lg"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 id="shortcuts-title" className="text-base font-semibold">
-            Keyboard shortcuts
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="space-y-4 p-6">
+        <DialogTitle>Keyboard shortcuts</DialogTitle>
 
         <ul className="space-y-2">
           {shortcuts.map((s, i) => (
@@ -69,7 +50,7 @@ export default function ShortcutsCheatSheet({
         <p className="mt-4 text-[11px] text-muted-foreground">
           Shortcuts are disabled while typing in inputs or text areas.
         </p>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
