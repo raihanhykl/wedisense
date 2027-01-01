@@ -8,31 +8,54 @@ export const handoverTypeEnum = z.enum([
 
 export const handoverFormStatusEnum = z.enum(['DRAFT', 'ISSUED', 'SIGNED', 'CANCELLED']);
 
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullable()
+    .optional()
+    .transform((v) => (v === '' ? null : v));
+
 export const handoverItemSchema = z.object({
   assetId: z.string().uuid(),
-  itemNotes: z.string().trim().max(500).nullable().optional(),
+  itemNotes: optionalText(500),
 });
 
+/** Something handed over that is not registered in the AMS: mouse, laptop bag, charger, … */
+export const additionalItemSchema = z.object({
+  name: z.string().trim().min(1, 'Name the additional item').max(100),
+  specification: optionalText(200),
+  serialNumber: optionalText(100),
+  condition: z.enum(['NEW', 'GOOD', 'FAIR', 'POOR', 'DAMAGED']).default('GOOD'),
+  itemNotes: optionalText(500),
+});
+
+const itemsField = z.array(handoverItemSchema).max(100).default([]);
+const additionalItemsField = z.array(additionalItemSchema).max(50).default([]);
+
+// The letter date is not an input: it is the day the letter is made.
 const baseHandoverFormSchema = z.object({
   handoverType: handoverTypeEnum,
-  handoverDate: z.coerce.date(),
   itOfficerUserId: z.string().uuid(),
   fromUserId: z.string().uuid().nullable().optional(),
   toUserId: z.string().uuid().nullable().optional(),
   acknowledgedByUserId: z.string().uuid().nullable().optional(),
   fromLocationId: z.string().uuid().nullable().optional(),
   toLocationId: z.string().uuid().nullable().optional(),
+  department: optionalText(100),
   purpose: z.string().trim().max(500).nullable().optional(),
   notes: z.string().trim().max(2000).nullable().optional(),
-  items: z.array(handoverItemSchema).min(1, 'At least one asset is required').max(100),
+  items: itemsField,
+  additionalItems: additionalItemsField,
 });
 
 /**
  * Which party fields a form must and must not carry depends entirely on the
  * direction of the handover, so the rules can't live in the field schema.
  * Enforcing "must be absent" as well as "must be present" matters: a
- * COMPANY_TO_EMPLOYEE form carrying a stray `fromUserId` would print a
- * PIHAK PERTAMA block naming an employee who never held the asset.
+ * COMPANY_TO_EMPLOYEE form carrying a stray `fromUserId` would name an
+ * employee who never held the asset.
  */
 function refineParties(
   value: {
@@ -121,9 +144,74 @@ function refineUniqueAssets(
   });
 }
 
+function refineNotEmpty(
+  value: { items: unknown[]; additionalItems: unknown[] },
+  ctx: z.RefinementCtx,
+): void {
+  if (value.items.length === 0 && value.additionalItems.length === 0) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['items'],
+      message: 'Add at least one asset or additional item',
+    });
+  }
+}
+
 export const createHandoverFormSchema = baseHandoverFormSchema
   .superRefine(refineParties)
-  .superRefine(refineUniqueAssets);
+  .superRefine(refineUniqueAssets)
+  .superRefine(refineNotEmpty);
+
+export const MAX_BULK_LETTERS = 100;
+
+/** One COMPANY_TO_EMPLOYEE letter per recipient, all signed by the same people. */
+export const bulkCreateHandoverFormSchema = z
+  .object({
+    itOfficerUserId: z.string().uuid(),
+    acknowledgedByUserId: z.string().uuid().nullable().optional(),
+    recipients: z
+      .array(
+        z.object({
+          toUserId: z.string().uuid(),
+          department: optionalText(100),
+          items: itemsField,
+          additionalItems: additionalItemsField,
+        }),
+      )
+      .min(1, 'Choose at least one employee')
+      .max(MAX_BULK_LETTERS),
+  })
+  .superRefine((value, ctx) => {
+    const people = new Set<string>();
+    const assets = new Set<string>();
+    value.recipients.forEach((recipient, index) => {
+      const issue = (field: string, message: string) =>
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['recipients', index, field],
+          message,
+        });
+      if (people.has(recipient.toUserId)) issue('toUserId', 'This employee is listed twice');
+      people.add(recipient.toUserId);
+      if (recipient.items.length === 0 && recipient.additionalItems.length === 0) {
+        issue('items', 'Add at least one asset or additional item');
+      }
+      for (const { assetId } of recipient.items) {
+        if (assets.has(assetId)) issue('items', 'An asset is listed twice');
+        assets.add(assetId);
+      }
+    });
+  });
+
+export const downloadHandoverFormsSchema = z.object({
+  ids: z
+    .array(z.string().uuid())
+    .min(1)
+    .max(MAX_BULK_LETTERS)
+    .transform((ids) => [...new Set(ids)]),
+  /** One PDF with every letter (to print), or a ZIP with one PDF per letter. */
+  format: z.enum(['pdf', 'zip']),
+});
 
 /**
  * Update replaces the form wholesale rather than patching fields: the party
@@ -155,6 +243,8 @@ export const listHandoverFormQuerySchema = z.object({
 });
 
 export type CreateHandoverFormInput = z.infer<typeof createHandoverFormSchema>;
+export type BulkCreateHandoverFormInput = z.infer<typeof bulkCreateHandoverFormSchema>;
+export type AdditionalItemInput = z.infer<typeof additionalItemSchema>;
 export type UpdateHandoverFormInput = z.infer<typeof updateHandoverFormSchema>;
 export type CancelHandoverFormInput = z.infer<typeof cancelHandoverFormSchema>;
 export type ListHandoverFormQuery = z.infer<typeof listHandoverFormQuerySchema>;

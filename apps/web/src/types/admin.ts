@@ -1004,7 +1004,7 @@ export interface BatchAuditEntry {
   created_at: string;
 }
 
-// ── Handover form (Berita Acara Serah Terima) types ────────────────
+// ── Handover letter (Surat Pernyataan Inventaris) types ───────────
 
 export type HandoverType =
   | "COMPANY_TO_EMPLOYEE"
@@ -1022,10 +1022,12 @@ export interface HandoverParty {
 
 export interface HandoverFormItem {
   id: string;
-  assetId: string;
+  /** Null for additional items that are not registered in the AMS. */
+  assetId: string | null;
   sortOrder: number;
   /** Snapshot taken when the form was created — not the asset's live values. */
-  assetNumber: string;
+  assetNumber: string | null;
+  itemType: string | null;
   assetName: string;
   serialNumber: string | null;
   condition: string;
@@ -1039,12 +1041,48 @@ export interface HandoverFormItem {
   } | null;
 }
 
+/** Who can be on a handover letter, with what they hold now. */
+export interface HandoverCandidate {
+  id: string;
+  name: string;
+  employeeId: string;
+  jobPosition: string | null;
+  status: "ACTIVE" | "INACTIVE" | "RESIGNED";
+  /** As typed on this employee's most recent letter. */
+  department: string | null;
+  assets: HandoverCandidateAsset[];
+}
+
+export interface HandoverCandidateAsset {
+  id: string;
+  assetNumber: string;
+  name: string;
+  serialNumber: string | null;
+  condition: string;
+  category: string;
+  /** The letter with which this employee accepted the asset, if any. */
+  letter: { id: string; formNumber: string } | null;
+}
+
+export interface HandoverSignatory {
+  id: string;
+  name: string;
+  employeeId: string;
+  jobPosition: string | null;
+}
+
+export interface HandoverSignatoryDefaults {
+  handedOverBy: HandoverSignatory | null;
+  acknowledgedBy: HandoverSignatory | null;
+}
+
 export interface HandoverFormListItem {
   id: string;
   formNumber: string;
   handoverType: HandoverType;
   status: HandoverFormStatus;
   handoverDate: string;
+  department: string | null;
   purpose: string | null;
   notes: string | null;
   scanFileName: string | null;
@@ -1085,6 +1123,8 @@ export interface CompanySetting {
   email: string | null;
   website: string | null;
   logoUrl: string | null;
-  documentCode: string;
-  divisionCode: string;
+  /** Company name as written in letters. Null means the built-in default. */
+  legalName: string | null;
+  handedOverByUserId: string | null;
+  acknowledgedByUserId: string | null;
 }

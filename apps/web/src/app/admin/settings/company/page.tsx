@@ -1,13 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Save, Upload } from "lucide-react";
 import { toast } from "sonner";
 import ProtectedRoute from "@/components/shared/protected-route";
 import Breadcrumb from "@/components/shared/breadcrumb";
+import UserPicker from "@/components/shared/user-picker";
+import { Input } from "@/components/ui/input";
 import { apiGet, apiPostForm, apiPut } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { usePermission } from "@/hooks/use-permission";
+import { handoverKeys } from "@/lib/handover";
 import type { CompanySetting } from "@/types/admin";
 
 const API_URL = process.env["NEXT_PUBLIC_API_URL"] ?? "";
@@ -25,13 +29,15 @@ const EMPTY: FormState = {
   phone: null,
   email: null,
   website: null,
-  documentCode: "WDS",
-  divisionCode: "IT",
+  legalName: null,
+  handedOverByUserId: null,
+  acknowledgedByUserId: null,
 };
 
 function CompanySettingsContent() {
   const canManage = usePermission("settings:manage");
 
+  const queryClient = useQueryClient();
   const [form, setForm] = useState<FormState>(EMPTY);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -53,8 +59,9 @@ function CompanySettingsContent() {
       phone: setting.phone,
       email: setting.email,
       website: setting.website,
-      documentCode: setting.documentCode,
-      divisionCode: setting.divisionCode,
+      legalName: setting.legalName,
+      handedOverByUserId: setting.handedOverByUserId,
+      acknowledgedByUserId: setting.acknowledgedByUserId,
     });
   }, []);
 
@@ -82,12 +89,13 @@ function CompanySettingsContent() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim()) {
-      toast.error("Company name is required — it prints on every document.");
+      toast.error("Company name is required — it is shown on documents.");
       return;
     }
     setSaving(true);
     try {
       applySetting(await apiPut<CompanySetting>("/api/settings/company", form));
+      void queryClient.invalidateQueries({ queryKey: handoverKeys.signatories });
       toast.success("Company settings saved");
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to save company settings"));
@@ -135,8 +143,7 @@ function CompanySettingsContent() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold tracking-tight">Company</h1>
         <p className="text-sm text-muted-foreground">
-          Identity printed on the letterhead of generated documents, and the
-          codes used to build handover form numbers.
+          Company identity, and how handover letters are signed.
         </p>
       </div>
 
@@ -172,8 +179,8 @@ function CompanySettingsContent() {
                 {logoUrl ? "Replace logo" : "Upload logo"}
               </button>
               <p className="mt-1.5 text-xs text-muted-foreground">
-                PNG or JPEG, up to {LOGO_MAX_MB} MB. Drawn at roughly 18 × 18 mm
-                on the document, so a square mark reads best.
+                PNG or JPEG, up to {LOGO_MAX_MB} MB. Without one, letters carry the
+                standard Wedison logo.
               </p>
             </div>
             <input
@@ -245,34 +252,47 @@ function CompanySettingsContent() {
           </div>
         </section>
 
-        {/* ── Document numbering ── */}
         <section className="rounded-lg border bg-card p-4">
-          <h2 className="text-sm font-semibold">Document numbering</h2>
+          <h2 className="text-sm font-semibold">Handover letters</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            These two codes are substituted into every handover form number.
-            Changing them affects newly created forms only — numbers already
-            issued are never rewritten.
+            Used for new letters. The signatories can still be changed on each letter. Letters are
+            numbered <span className="font-mono">001/SPI/WNET/XII/2026</span>, starting again at
+            001 every year.
           </p>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             <Field
-              label="Division code"
-              value={form.divisionCode}
-              onChange={(v) => setForm((p) => ({ ...p, divisionCode: v.toUpperCase() }))}
+              label="Company name on letters"
+              value={form.legalName ?? ""}
+              onChange={(v) => setField("legalName", v)}
               disabled={!canManage}
-              hint="Letters and digits only"
+              hint="Left empty: PT Wedison New Energy Technology"
+              className="sm:col-span-2"
             />
-            <Field
-              label="Company code"
-              value={form.documentCode}
-              onChange={(v) => setForm((p) => ({ ...p, documentCode: v.toUpperCase() }))}
-              disabled={!canManage}
-              hint="Letters and digits only"
-            />
+            <div className="min-w-0">
+              <label htmlFor="default-handed-over" className="mb-1 block text-sm font-medium">
+                Yang Menyerahkan
+              </label>
+              <UserPicker
+                id="default-handed-over"
+                value={form.handedOverByUserId ?? ""}
+                onValueChange={(v) => setField("handedOverByUserId", v)}
+                noneLabel="Default (Gufran Baihaqi)"
+                disabled={!canManage}
+              />
+            </div>
+            <div className="min-w-0">
+              <label htmlFor="default-acknowledged" className="mb-1 block text-sm font-medium">
+                Mengetahui
+              </label>
+              <UserPicker
+                id="default-acknowledged"
+                value={form.acknowledgedByUserId ?? ""}
+                onValueChange={(v) => setField("acknowledgedByUserId", v)}
+                noneLabel="Default (Muhammad Raihan Haykal)"
+                disabled={!canManage}
+              />
+            </div>
           </div>
-          <p className="mt-3 rounded-md bg-muted/40 px-3 py-2 font-mono text-sm">
-            001/BAST-{form.divisionCode || "…"}/{form.documentCode || "…"}/VIII/
-            {new Date().getFullYear()}
-          </p>
         </section>
 
         {canManage && (
@@ -315,18 +335,19 @@ function Field({
   hint?: string;
   className?: string;
 }) {
+  const id = useId();
   return (
     <div className={className}>
-      <label className="mb-1 block text-xs font-medium text-muted-foreground">
+      <label htmlFor={id} className="mb-1 block text-sm font-medium">
         {label}
         {required && <span className="ml-0.5 text-red-500">*</span>}
       </label>
-      <input
+      <Input
+        id={id}
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
-        className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:border-primary disabled:opacity-60"
       />
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </div>

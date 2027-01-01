@@ -1,4 +1,4 @@
-import { Router, type Router as RouterType } from 'express';
+import { Router, type Response, type Router as RouterType } from 'express';
 import multer from 'multer';
 import { asyncHandler } from '../../utils/async-handler.js';
 import { sendSuccess, sendCreated, sendNoContent } from '../../utils/response.js';
@@ -6,7 +6,9 @@ import { authorize } from '../../middleware/authorize.js';
 import { AppError } from '../../middleware/error-handler.js';
 import { parsePagination, buildPaginationMeta } from '../../utils/pagination.js';
 import {
+  bulkCreateHandoverFormSchema,
   createHandoverFormSchema,
+  downloadHandoverFormsSchema,
   updateHandoverFormSchema,
   cancelHandoverFormSchema,
   listHandoverFormQuerySchema,
@@ -30,6 +32,21 @@ const scanUpload = multer({
     cb(null, true);
   },
 });
+
+/**
+ * `filename` is limited to ASCII; `filename*` carries the real name for
+ * employees whose name has other characters.
+ */
+function sendFile(res: Response, file: handoverService.HandoverFile): void {
+  const ascii = file.fileName.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  const encoded = encodeURIComponent(file.fileName).replace(/['()*]/g, (c) =>
+    `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  res.setHeader('Content-Type', file.contentType);
+  res.setHeader('Content-Disposition', `inline; filename="${ascii}"; filename*=UTF-8''${encoded}`);
+  res.setHeader('Content-Length', String(file.buffer.length));
+  res.send(file.buffer);
+}
 
 // GET /api/handover-forms — paginated list
 router.get(
@@ -57,6 +74,45 @@ router.post(
     const input = createHandoverFormSchema.parse(req.body);
     const form = await handoverService.createHandoverForm(input, req.user!.id);
     sendCreated(res, form);
+  }),
+);
+
+// GET /api/handover-forms/candidates — employees, their assets, and which need a letter
+router.get(
+  '/candidates',
+  authorize('handover-forms:create'),
+  asyncHandler(async (_req, res) => {
+    sendSuccess(res, await handoverService.listCandidates());
+  }),
+);
+
+// GET /api/handover-forms/signatories — who signs for the company by default
+router.get(
+  '/signatories',
+  authorize('handover-forms:read'),
+  asyncHandler(async (_req, res) => {
+    sendSuccess(res, await handoverService.getSignatoryDefaults());
+  }),
+);
+
+// POST /api/handover-forms/bulk — one draft per employee, all or nothing
+router.post(
+  '/bulk',
+  authorize('handover-forms:create'),
+  asyncHandler(async (req, res) => {
+    const input = bulkCreateHandoverFormSchema.parse(req.body);
+    sendCreated(res, await handoverService.bulkCreateHandoverForms(input, req.user!.id));
+  }),
+);
+
+// POST /api/handover-forms/download — many letters in one PDF or ZIP. Like the
+// single PDF, this issues any draft among them.
+router.post(
+  '/download',
+  authorize('handover-forms:read'),
+  asyncHandler(async (req, res) => {
+    const { ids, format } = downloadHandoverFormsSchema.parse(req.body);
+    sendFile(res, await handoverService.downloadHandoverForms(ids, format, req.user!.id));
   }),
 );
 
@@ -115,19 +171,10 @@ router.get(
   '/:id/pdf',
   authorize('handover-forms:read'),
   asyncHandler(async (req, res) => {
-    const { buffer, formNumber } = await handoverService.generateHandoverFormPdf(
-      req.params['id'] as string,
-      req.user!.id,
+    sendFile(
+      res,
+      await handoverService.generateHandoverFormPdf(req.params['id'] as string, req.user!.id),
     );
-
-    // Slashes in the letter number would be read as path separators by some
-    // download managers, so flatten them for the filename only.
-    const fileName = `BAST-${formNumber.replace(/\//g, '-')}.pdf`;
-
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `inline; filename="${fileName}"`);
-    res.setHeader('Content-Length', String(buffer.length));
-    res.send(buffer);
   }),
 );
 

@@ -26,6 +26,8 @@ export interface PartySnapshotEntry {
   employeeId: string;
   /** Null for employees without an email (plain employee records). */
   email: string | null;
+  /** Printed under the signature. Absent on forms made before it was recorded. */
+  jobPosition?: string | null;
 }
 
 export interface PartySnapshot {
@@ -35,4 +37,25 @@ export interface PartySnapshot {
   acknowledgedBy: PartySnapshotEntry | null;
   fromLocationName: string | null;
   toLocationName: string | null;
+}
+
+/** An employee who can receive (or return) assets, with what they hold now. */
+export interface HandoverCandidate {
+  id: string;
+  name: string;
+  employeeId: string;
+  jobPosition: string | null;
+  status: 'ACTIVE' | 'INACTIVE' | 'RESIGNED';
+  /** As typed on this employee's most recent letter. */
+  department: string | null;
+  assets: Array<{
+    id: string;
+    assetNumber: string;
+    name: string;
+    serialNumber: string | null;
+    condition: string;
+    category: string;
+    /** The letter with which the current holder accepted this asset, if any. */
+    letter: { id: string; formNumber: string } | null;
+  }>;
 }

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useParams, useRouter } from "next/navigation";
 import {
   Ban,
@@ -20,6 +21,8 @@ import { toast } from "sonner";
 import ProtectedRoute from "@/components/shared/protected-route";
 import Breadcrumb from "@/components/shared/breadcrumb";
 import FileDropzone from "@/components/shared/file-dropzone";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { confirmDialog, promptDialog } from "@/components/ui/confirm-dialog";
 import { apiDelete, apiGet, apiGetBlob, apiPost, apiPostForm } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { usePermission } from "@/hooks/use-permission";
@@ -30,7 +33,10 @@ import {
   HANDOVER_TYPE_LABELS,
   canUploadScan,
   formatHandoverDate,
+  CONDITION_LABELS,
   isEditable,
+  letterFileName,
+  saveBlob,
 } from "@/lib/handover";
 import type { HandoverFormDetail, HandoverParty } from "@/types/admin";
 
@@ -71,24 +77,12 @@ function HandoverFormDetailContent() {
     };
   }, []);
 
-  // Escape closes the full-screen reader. The PDF viewer inside the iframe
-  // swallows key events once focused, so the listener sits on the document
-  // rather than the overlay element.
-  useEffect(() => {
-    if (!pdfFullscreen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPdfFullscreen(false);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [pdfFullscreen]);
-
   const fetchForm = useCallback(async () => {
     setLoading(true);
     try {
       setForm(await apiGet<HandoverFormDetail>(`/api/handover-forms/${id}`));
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to load the handover form"));
+      toast.error(getApiErrorMessage(err, "Failed to load the letter"));
       router.replace("/admin/handover-forms");
     } finally {
       setLoading(false);
@@ -123,12 +117,7 @@ function HandoverFormDetailContent() {
     if (!form) return;
     try {
       const blob = await apiGetBlob(`/api/handover-forms/${id}/pdf`);
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `BAST-${form.formNumber.replace(/\//g, "-")}.pdf`;
-      anchor.click();
-      URL.revokeObjectURL(url);
+      saveBlob(blob, letterFileName(form));
       await fetchForm();
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to download the PDF"));
@@ -152,7 +141,7 @@ function HandoverFormDetailContent() {
       data.append("file", scanFile);
       setForm(await apiPostForm<HandoverFormDetail>(`/api/handover-forms/${id}/scan`, data));
       setScanFile(null);
-      toast.success("Signed scan uploaded — this form can now be cited by movements.");
+      toast.success("Signed scan uploaded — this letter can now be linked to movements.");
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to upload the signed scan"));
     } finally {
@@ -161,7 +150,13 @@ function HandoverFormDetailContent() {
   };
 
   const removeScan = async () => {
-    if (!confirm("Remove the uploaded scan? The form returns to Issued.")) return;
+    const ok = await confirmDialog({
+      title: "Remove the uploaded scan?",
+      description: "The file is deleted and the letter goes back to Issued.",
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (!ok) return;
     try {
       setForm(await apiDelete<HandoverFormDetail>(`/api/handover-forms/${id}/scan`));
       toast.success("Scan removed");
@@ -171,26 +166,38 @@ function HandoverFormDetailContent() {
   };
 
   const cancelForm = async () => {
-    const reason = prompt("Why is this form being cancelled?");
+    const reason = await promptDialog({
+      title: "Cancel this letter?",
+      description: "Its number stays used and it can no longer be printed or linked to movements.",
+      label: "Reason",
+      required: true,
+      multiline: true,
+      maxLength: 500,
+      confirmLabel: "Cancel letter",
+      cancelLabel: "Keep letter",
+      destructive: true,
+    });
     if (reason === null) return;
-    if (!reason.trim()) {
-      toast.error("A cancellation reason is required.");
-      return;
-    }
     try {
       setForm(
         await apiPost<HandoverFormDetail>(`/api/handover-forms/${id}/cancel`, {
-          reason: reason.trim(),
+          reason,
         }),
       );
-      toast.success("Handover form cancelled");
+      toast.success("Letter cancelled");
     } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to cancel the form"));
+      toast.error(getApiErrorMessage(err, "Failed to cancel the letter"));
     }
   };
 
   const deleteDraft = async () => {
-    if (!confirm("Delete this draft? It has no letter number in circulation yet.")) return;
+    const ok = await confirmDialog({
+      title: "Delete this draft?",
+      description: "Its letter number is not used again.",
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/api/handover-forms/${id}`);
       toast.success("Draft deleted");
@@ -212,7 +219,7 @@ function HandoverFormDetailContent() {
   const scanAllowed = canUploadScan(form.status);
 
   return (
-    <div className="p-6">
+    <div className="p-4 sm:p-6">
       <Breadcrumb
         items={[
           { label: "Handover Forms", href: "/admin/handover-forms" },
@@ -263,7 +270,7 @@ function HandoverFormDetailContent() {
               className="inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
             >
               <Ban className="h-4 w-4" />
-              Cancel form
+              Cancel letter
             </button>
           )}
           {form.status !== "CANCELLED" && (
@@ -287,6 +294,7 @@ function HandoverFormDetailContent() {
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
               <Row label="Type">{HANDOVER_TYPE_LABELS[form.handoverType]}</Row>
               <Row label="Date">{formatHandoverDate(form.handoverDate)}</Row>
+              {form.department && <Row label="Department">{form.department}</Row>}
               {form.purpose && <Row label="Purpose">{form.purpose}</Row>}
               {form.notes && <Row label="Notes">{form.notes}</Row>}
               <Row label="Created by">{form.createdBy?.name ?? "—"}</Row>
@@ -312,10 +320,10 @@ function HandoverFormDetailContent() {
                   </span>
                 )}
               </Row>
-              <Row label="IT officer">
+              <Row label={form.handoverType === "EMPLOYEE_TO_COMPANY" ? "Yang Menerima" : "Yang Menyerahkan"}>
                 <PartyLine party={form.itOfficer} fallback="—" />
               </Row>
-              <Row label="Acknowledged by">
+              <Row label="Mengetahui">
                 <PartyLine party={form.acknowledgedBy} fallback="Signed by hand on paper" />
               </Row>
             </dl>
@@ -323,7 +331,7 @@ function HandoverFormDetailContent() {
 
           <section className="rounded-lg border bg-card p-4">
             <h2 className="mb-3 text-sm font-semibold">
-              Assets ({form.items.length})
+              Items ({form.items.length})
             </h2>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -338,29 +346,40 @@ function HandoverFormDetailContent() {
                   {form.items.map((item) => (
                     <tr key={item.id} className="border-b last:border-b-0">
                       <td className="py-2">
-                        <Link
-                          href={`/admin/assets/${item.assetId}`}
-                          className="font-medium text-primary hover:underline"
-                        >
-                          {item.assetName}
-                        </Link>
-                        <div className="font-mono text-xs text-muted-foreground">
-                          {item.assetNumber}
-                        </div>
+                        {item.assetId ? (
+                          <>
+                            <Link
+                              href={`/admin/assets/${item.assetId}`}
+                              className="font-medium text-primary hover:underline"
+                            >
+                              {item.assetName}
+                            </Link>
+                            <div className="font-mono text-xs text-muted-foreground">
+                              {item.assetNumber}
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <span className="font-medium">{item.itemType}</span>
+                            <div className="text-xs text-muted-foreground">
+                              {item.assetName && `${item.assetName} · `}Not registered in the AMS
+                            </div>
+                          </>
+                        )}
                         {item.itemNotes && (
                           <div className="text-xs text-muted-foreground">{item.itemNotes}</div>
                         )}
                       </td>
-                      <td className="py-2 font-mono text-xs">{item.serialNumber ?? "—"}</td>
+                      <td className="break-all py-2 pr-2 font-mono text-xs">{item.serialNumber ?? "—"}</td>
                       <td className="py-2">
                         <span className="rounded bg-muted px-1.5 py-0.5 text-xs">
-                          {item.condition}
+                          {CONDITION_LABELS[item.condition] ?? item.condition}
                         </span>
                         {/* The snapshot is what was signed for; flagging drift
                             saves a trip to the asset page during disputes. */}
                         {item.asset && item.asset.condition !== item.condition && (
                           <span className="ml-1 text-xs text-amber-700">
-                            now {item.asset.condition}
+                            now {CONDITION_LABELS[item.asset.condition] ?? item.asset.condition}
                           </span>
                         )}
                       </td>
@@ -377,11 +396,11 @@ function HandoverFormDetailContent() {
             </h2>
             {form.movements.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                No movements cite this form yet. Record them from{" "}
+                No movements are linked to this letter yet. Record them from{" "}
                 <Link href="/admin/movements" className="text-primary hover:underline">
                   Movements
                 </Link>{" "}
-                and pick this form there.
+                and pick this letter there.
               </p>
             ) : (
               <ul className="space-y-2 text-sm">
@@ -453,8 +472,7 @@ function HandoverFormDetailContent() {
 
             {form.status === "DRAFT" && (
               <p className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                Generating the preview issues this form: the letter number goes
-                on paper and the content is locked from further editing.
+                Generating the preview issues the letter: it can no longer be edited.
               </p>
             )}
 
@@ -478,7 +496,7 @@ function HandoverFormDetailContent() {
             ) : (
               <div className="flex h-[240px] items-center justify-center rounded-md border border-dashed text-sm text-muted-foreground">
                 {form.status === "CANCELLED"
-                  ? "Cancelled forms cannot be rendered."
+                  ? "Cancelled letters cannot be printed."
                   : "No preview loaded yet."}
               </div>
             )}
@@ -524,8 +542,8 @@ function HandoverFormDetailContent() {
             ) : !scanAllowed ? (
               <p className="rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
                 {form.status === "CANCELLED"
-                  ? "This form was cancelled — no scan can be attached."
-                  : "Generate and print the PDF first; a scan can only be attached once the form has been issued."}
+                  ? "This letter was cancelled, so no scan can be attached."
+                  : "Generate and print the PDF first; a scan can only be attached once the letter has been issued."}
               </p>
             ) : !canUpdate ? (
               <p className="text-xs text-muted-foreground">
@@ -565,54 +583,53 @@ function HandoverFormDetailContent() {
 
       {/* Full-screen reader. The document has to be legible before it is
           printed and signed, and the half-width column can't do that. */}
-      {pdfFullscreen && pdfUrl && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Handover form ${form.formNumber}`}
-          // Above the sidebar (z-40) and the notification dropdown (z-50).
-          // The backdrop is near-opaque on purpose: at /80 the app chrome
-          // behind it (nav labels, the unread badge) bled through and read as
-          // part of the document.
-          className="fixed inset-0 z-[100] flex flex-col bg-black/95 p-2 sm:p-4"
-        >
-          <div className="mb-2 flex items-center justify-between gap-3 text-white">
-            <span className="truncate font-mono text-sm">{form.formNumber}</span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => window.open(pdfUrl, "_blank")}
-                className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-3 py-1.5 text-xs font-medium hover:bg-white/20"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                New tab
-              </button>
-              <button
-                type="button"
-                onClick={downloadPdf}
-                className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-3 py-1.5 text-xs font-medium hover:bg-white/20"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Download
-              </button>
-              <button
-                type="button"
-                onClick={() => setPdfFullscreen(false)}
-                aria-label="Close full screen preview"
-                className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-3 py-1.5 text-xs font-medium hover:bg-white/20"
-              >
-                <X className="h-3.5 w-3.5" />
-                Close
-              </button>
+      <Dialog open={pdfFullscreen && pdfUrl !== null} onOpenChange={setPdfFullscreen}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Content
+            aria-describedby={undefined}
+            // Above the sidebar and the notification dropdown, and near-opaque so
+            // nothing behind it reads as part of the document.
+            className="fixed inset-0 z-[100] flex flex-col bg-black/95 p-2 outline-none sm:p-4"
+          >
+            <DialogTitle className="sr-only">Handover letter {form.formNumber}</DialogTitle>
+            <div className="mb-2 flex items-center justify-between gap-3 text-white">
+              <span className="truncate font-mono text-sm">{form.formNumber}</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.open(pdfUrl ?? undefined, "_blank")}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-3 py-1.5 text-xs font-medium hover:bg-white/20"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  New tab
+                </button>
+                <button
+                  type="button"
+                  onClick={downloadPdf}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-3 py-1.5 text-xs font-medium hover:bg-white/20"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPdfFullscreen(false)}
+                  aria-label="Close full screen preview"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-3 py-1.5 text-xs font-medium hover:bg-white/20"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Close
+                </button>
+              </div>
             </div>
-          </div>
-          <iframe
-            src={pdfUrl}
-            title={`Handover form ${form.formNumber} — full screen`}
-            className="min-h-0 flex-1 rounded-md bg-white"
-          />
-        </div>
-      )}
+            <iframe
+              src={pdfUrl ?? undefined}
+              title={`Handover letter ${form.formNumber}, full screen`}
+              className="min-h-0 flex-1 rounded-md bg-white"
+            />
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </Dialog>
     </div>
   );
 }

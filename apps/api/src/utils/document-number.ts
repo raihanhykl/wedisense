@@ -29,78 +29,68 @@ const ROMAN_MONTHS = [
   'XII',
 ] as const;
 
-/** Document type key stored in `document_number_sequences.document_type`. */
-export const DOCUMENT_TYPE_BAST = 'BAST';
+/** Document type key of handover letters: "Surat Pernyataan Inventaris". */
+export const DOCUMENT_TYPE_SPI = 'SPI';
 
-export interface HandoverFormNumberOptions {
-  /** Division segment, e.g. "IT" → ".../BAST-IT/...". From CompanySetting. */
-  divisionCode: string;
-  /** Company segment, e.g. "WDS". From CompanySetting. */
-  documentCode: string;
-  /**
-   * Date the number is issued against. Drives both the Roman month and the
-   * yearly sequence bucket. Pass the handover date, not `new Date()`, so a
-   * form prepared for a future date still numbers consistently.
-   */
-  date: Date;
+/** Company segment of handover letter numbers (Wedison New Energy Technology). */
+const HANDOVER_COMPANY_CODE = 'WNET';
+
+/**
+ * Today's date in Jakarta as UTC midnight, the way Prisma reads and writes
+ * date-only columns. The server's own time zone never matters.
+ */
+export function todayInJakarta(now: Date = new Date()): Date {
+  const wib = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  return new Date(Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate()));
 }
 
 /**
- * Formats an already-allocated sequence into a BAST letter number.
- * Split out from allocation so tests can assert formatting without a DB.
- *
- * Shape: `001/BAST-IT/WDS/VIII/2026`
+ * `001/SPI/WNET/XII/2026`. `date` is a date-only value (UTC midnight).
+ * Three digits is a minimum, not a cap: the 1000th letter reads `1000/…`.
  */
-export function formatHandoverFormNumber(
-  sequence: number,
-  options: HandoverFormNumberOptions,
-): string {
-  const seq = String(sequence).padStart(3, '0');
-  const month = ROMAN_MONTHS[options.date.getMonth()];
+export function formatHandoverFormNumber(sequence: number, date: Date): string {
+  const month = ROMAN_MONTHS[date.getUTCMonth()];
   if (!month) {
-    // Unreachable for a valid Date, but an Invalid Date yields NaN from
-    // getMonth() and would otherwise silently produce "undefined" in the
-    // middle of a legal document number.
-    throw new Error(`Cannot format handover form number: invalid date ${String(options.date)}`);
+    // An Invalid Date would otherwise print "undefined" in a legal document number.
+    throw new Error(`Cannot format handover form number: invalid date ${String(date)}`);
   }
-  return `${seq}/${DOCUMENT_TYPE_BAST}-${options.divisionCode}/${options.documentCode}/${month}/${options.date.getFullYear()}`;
+  const seq = String(sequence).padStart(3, '0');
+  return `${seq}/${DOCUMENT_TYPE_SPI}/${HANDOVER_COMPANY_CODE}/${month}/${date.getUTCFullYear()}`;
 }
 
 /**
- * Allocates the next BAST number for the given year, atomically.
+ * Allocates `count` consecutive letter numbers for the year of `date`.
  *
- * Uses the same single-round-trip UPSERT as `generateAssetNumber`: Postgres
- * serialises concurrent writers on the `(document_type, year)` row, so two
- * simultaneous form creations can never receive the same sequence. Because
- * this runs on the caller's `tx`, a later failure in the same transaction
- * rolls the counter back rather than burning a number.
- *
- * MUST be called inside a transaction — passing the top-level client would
- * commit the increment independently of the form insert.
+ * The single UPSERT makes Postgres serialise concurrent writers on the
+ * `(document_type, year)` row, so two people creating letters at once never
+ * get the same number. MUST run on the caller's transaction: a later failure
+ * then rolls the counter back instead of leaving a gap.
  */
-export async function generateHandoverFormNumber(
+export async function generateHandoverFormNumbers(
   tx: PrismaTransactionClient,
-  options: HandoverFormNumberOptions,
-): Promise<string> {
-  const year = options.date.getFullYear();
+  date: Date,
+  count: number,
+): Promise<string[]> {
+  const year = date.getUTCFullYear();
   if (!Number.isFinite(year)) {
-    throw new Error(`Cannot generate handover form number: invalid date ${String(options.date)}`);
+    throw new Error(`Cannot generate handover form number: invalid date ${String(date)}`);
   }
 
   const rows = await tx.$queryRaw<Array<{ current_sequence: number }>>`
     INSERT INTO document_number_sequences (id, document_type, year, current_sequence)
-    VALUES (gen_random_uuid(), ${DOCUMENT_TYPE_BAST}, ${year}, 1)
+    VALUES (gen_random_uuid(), ${DOCUMENT_TYPE_SPI}, ${year}, ${count})
     ON CONFLICT (document_type, year)
-    DO UPDATE SET current_sequence = document_number_sequences.current_sequence + 1
+    DO UPDATE SET current_sequence = document_number_sequences.current_sequence + ${count}
     RETURNING current_sequence
   `;
 
-  const sequence = rows[0]?.current_sequence;
-  if (sequence === undefined) {
+  const last = rows[0]?.current_sequence;
+  if (last === undefined) {
     throw new Error('Document number sequence UPSERT returned no row');
   }
-
-  return formatHandoverFormNumber(sequence, options);
+  return Array.from({ length: count }, (_, i) =>
+    formatHandoverFormNumber(last - count + 1 + i, date),
+  );
 }
 
 // ── Return-request number generation ───────────────────────────────────────

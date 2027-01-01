@@ -1,18 +1,26 @@
+import { randomUUID } from 'crypto';
 import path from 'path';
 import { Prisma, type HandoverFormStatus } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/error-handler.js';
 import { privateStorage, storage } from '../../lib/storage.js';
-import { generateHandoverFormNumber } from '../../utils/document-number.js';
-import { renderHandoverFormPdf, type HandoverPdfData, type HandoverPdfParty } from '../../lib/handover-pdf.js';
-import { getCompanySetting } from '../settings/service.js';
+import { generateHandoverFormNumbers, todayInJakarta } from '../../utils/document-number.js';
+import {
+  handoverPdfFileName,
+  renderHandoverLetters,
+  type HandoverPdfData,
+} from '../../lib/handover-pdf.js';
+import { createZip } from '../../lib/zip.js';
+import { getCompanySetting, getLetterSettings } from '../settings/service.js';
 import * as repo from './repository.js';
 import type {
+  BulkCreateHandoverFormInput,
   CreateHandoverFormInput,
   ListHandoverFormQuery,
   UpdateHandoverFormInput,
 } from './schema.js';
 import type {
+  HandoverCandidate,
   HandoverFormListFilters,
   PartySnapshot,
   PartySnapshotEntry,
@@ -45,6 +53,51 @@ export async function getHandoverForm(id: string) {
   return form;
 }
 
+/** Who can be on a letter, what they hold, and which of it already has a letter. */
+export async function listCandidates(): Promise<HandoverCandidate[]> {
+  const [people, letters] = await Promise.all([
+    repo.findPotentialParties(),
+    repo.findLettersForCoverage(),
+  ]);
+
+  // Newest first, so the first hit is the current one.
+  const latestByAsset = new Map<string, (typeof letters)[number]>();
+  const departmentByUser = new Map<string, string>();
+  for (const letter of letters) {
+    for (const { assetId } of letter.items) {
+      if (assetId && !latestByAsset.has(assetId)) latestByAsset.set(assetId, letter);
+    }
+    const employeeId = letter.toUserId ?? letter.fromUserId;
+    if (employeeId && letter.department && !departmentByUser.has(employeeId)) {
+      departmentByUser.set(employeeId, letter.department);
+    }
+  }
+
+  return people.map(({ assignedAssets, ...person }) => ({
+    ...person,
+    department: departmentByUser.get(person.id) ?? null,
+    assets: assignedAssets.map(({ product, ...asset }) => {
+      // A letter for someone else, or for giving the asset back, says nothing
+      // about the person holding it now.
+      const letter = latestByAsset.get(asset.id);
+      return {
+        ...asset,
+        category: product.category.name,
+        letter:
+          letter && letter.toUserId === person.id
+            ? { id: letter.id, formNumber: letter.formNumber }
+            : null,
+      };
+    }),
+  }));
+}
+
+/** The people who sign for the company unless someone else is chosen. */
+export async function getSignatoryDefaults() {
+  const { handedOverBy, acknowledgedBy } = await getLetterSettings();
+  return { handedOverBy, acknowledgedBy };
+}
+
 // ── Guards ──────────────────────────────────────────────────────────────────
 
 async function requireForm(id: string, tx?: PrismaTransactionClient) {
@@ -75,168 +128,247 @@ function assertEditable(status: HandoverFormStatus): void {
 
 // ── Snapshot assembly ───────────────────────────────────────────────────────
 
-function toSnapshotEntry(
-  user: { id: string; name: string; employeeId: string; email: string | null } | undefined,
-): PartySnapshotEntry | null {
-  if (!user) return null;
-  return { userId: user.id, name: user.name, employeeId: user.employeeId, email: user.email };
+type LoadedUser = Awaited<ReturnType<typeof repo.findUsersByIds>>[number];
+type LoadedAsset = Awaited<ReturnType<typeof repo.findAssetsByIds>>[number];
+
+interface References {
+  users: Map<string, LoadedUser>;
+  locationNames: Map<string, string>;
+  assets: Map<string, LoadedAsset>;
 }
 
 /**
- * Resolves every referenced user and location and freezes their display
- * details onto the form. Doubles as validation: a party that can't be found
- * (or was soft-deleted) fails here rather than producing a document with a
- * blank name.
+ * Loads everything the given forms refer to, in three queries however many
+ * forms there are. Doubles as validation: a person, location or asset that is
+ * missing or deleted fails here rather than printing a blank.
  */
-async function buildPartySnapshot(
+async function loadReferences(
   tx: PrismaTransactionClient,
-  input: CreateHandoverFormInput,
-): Promise<PartySnapshot> {
-  const userIds = [
-    input.itOfficerUserId,
-    input.fromUserId,
-    input.toUserId,
-    input.acknowledgedByUserId,
-  ].filter((id): id is string => Boolean(id));
-
-  const users = await repo.findUsersByIds(tx, [...new Set(userIds)]);
-  const usersById = new Map(users.map((u) => [u.id, u]));
-
-  for (const id of new Set(userIds)) {
-    if (!usersById.has(id)) {
-      throw new AppError(404, 'USER_NOT_FOUND', `Referenced user ${id} was not found`);
-    }
-  }
-
-  const locationIds = [input.fromLocationId, input.toLocationId].filter(
-    (id): id is string => Boolean(id),
+  inputs: CreateHandoverFormInput[],
+): Promise<References> {
+  const unique = (ids: Array<string | null | undefined>) => [
+    ...new Set(ids.filter((id): id is string => Boolean(id))),
+  ];
+  const userIds = unique(
+    inputs.flatMap((i) => [i.itOfficerUserId, i.fromUserId, i.toUserId, i.acknowledgedByUserId]),
   );
-  const locations = locationIds.length
-    ? await repo.findLocationsByIds(tx, [...new Set(locationIds)])
-    : [];
-  const locationsById = new Map(locations.map((l) => [l.id, l]));
+  const locationIds = unique(inputs.flatMap((i) => [i.fromLocationId, i.toLocationId]));
+  const assetIds = unique(inputs.flatMap((i) => i.items.map((item) => item.assetId)));
 
-  for (const id of new Set(locationIds)) {
-    if (!locationsById.has(id)) {
-      throw new AppError(404, 'LOCATION_NOT_FOUND', `Referenced location ${id} was not found`);
+  const users = new Map((await repo.findUsersByIds(tx, userIds)).map((u) => [u.id, u]));
+  const locations = locationIds.length > 0 ? await repo.findLocationsByIds(tx, locationIds) : [];
+  const locationNames = new Map(locations.map((l) => [l.id, l.name]));
+  const foundAssets = assetIds.length > 0 ? await repo.findAssetsByIds(tx, assetIds) : [];
+  const assets = new Map(foundAssets.map((a) => [a.id, a]));
+
+  const missingUser = userIds.find((id) => !users.has(id));
+  if (missingUser) {
+    throw new AppError(404, 'USER_NOT_FOUND', `Referenced user ${missingUser} was not found`);
+  }
+  const missingLocation = locationIds.find((id) => !locationNames.has(id));
+  if (missingLocation) {
+    throw new AppError(
+      404,
+      'LOCATION_NOT_FOUND',
+      `Referenced location ${missingLocation} was not found`,
+    );
+  }
+  const missingAssets = assetIds.filter((id) => !assets.has(id));
+  if (missingAssets.length > 0) {
+    throw new AppError(
+      404,
+      'ASSET_NOT_FOUND',
+      `Asset(s) not found or deleted: ${missingAssets.join(', ')}`,
+    );
+  }
+  for (const input of inputs) {
+    const receiver = input.toUserId ? users.get(input.toUserId) : undefined;
+    if (receiver && receiver.status !== 'ACTIVE') {
+      throw new AppError(
+        409,
+        'RECEIVER_NOT_ACTIVE',
+        `${receiver.name} is no longer an active employee and cannot receive assets`,
+      );
     }
   }
+  return { users, locationNames, assets };
+}
+
+/**
+ * Freezes the display details of every party onto the form, so a printed
+ * letter keeps naming whoever signed it.
+ */
+function buildPartySnapshot(input: CreateHandoverFormInput, refs: References): PartySnapshot {
+  const person = (id: string | null | undefined): PartySnapshotEntry | null => {
+    const user = id ? refs.users.get(id) : undefined;
+    if (!user) return null;
+    return {
+      userId: user.id,
+      name: user.name,
+      employeeId: user.employeeId,
+      email: user.email,
+      jobPosition: user.jobPosition,
+    };
+  };
+  const location = (id: string | null | undefined) =>
+    id ? (refs.locationNames.get(id) ?? null) : null;
 
   return {
-    itOfficer: toSnapshotEntry(usersById.get(input.itOfficerUserId)),
-    fromUser: input.fromUserId ? toSnapshotEntry(usersById.get(input.fromUserId)) : null,
-    toUser: input.toUserId ? toSnapshotEntry(usersById.get(input.toUserId)) : null,
-    acknowledgedBy: input.acknowledgedByUserId
-      ? toSnapshotEntry(usersById.get(input.acknowledgedByUserId))
-      : null,
-    fromLocationName: input.fromLocationId
-      ? (locationsById.get(input.fromLocationId)?.name ?? null)
-      : null,
-    toLocationName: input.toLocationId
-      ? (locationsById.get(input.toLocationId)?.name ?? null)
-      : null,
+    itOfficer: person(input.itOfficerUserId),
+    fromUser: person(input.fromUserId),
+    toUser: person(input.toUserId),
+    acknowledgedBy: person(input.acknowledgedByUserId),
+    fromLocationName: location(input.fromLocationId),
+    toLocationName: location(input.toLocationId),
   };
 }
 
 /**
- * Snapshots the asset rows behind the form's line items. `condition` is the
- * critical one: the receiver's signature attests to the condition printed on
- * the page, so it must be captured at issue time and never re-read later.
+ * The letter's lines: AMS assets first, then additional items. `condition` is
+ * what the receiver signs for, so it is copied now and never re-read later.
  */
-async function buildItemRows(
-  tx: PrismaTransactionClient,
+function buildItemRows(
   handoverFormId: string,
-  items: CreateHandoverFormInput['items'],
-): Promise<Prisma.HandoverFormItemCreateManyInput[]> {
-  const assetIds = items.map((item) => item.assetId);
-  const assets = await repo.findAssetsByIds(tx, assetIds);
-  const assetsById = new Map(assets.map((a) => [a.id, a]));
-
-  const missing = assetIds.filter((id) => !assetsById.has(id));
-  if (missing.length > 0) {
-    throw new AppError(
-      404,
-      'ASSET_NOT_FOUND',
-      `Asset(s) not found or deleted: ${missing.join(', ')}`,
-    );
-  }
-
-  return items.map((item, index) => {
-    const asset = assetsById.get(item.assetId)!;
+  input: CreateHandoverFormInput,
+  refs: References,
+): Prisma.HandoverFormItemCreateManyInput[] {
+  const assetRows = input.items.map((item) => {
+    const asset = refs.assets.get(item.assetId)!;
     return {
-      handoverFormId,
       assetId: asset.id,
-      sortOrder: index,
       assetNumber: asset.assetNumber,
+      itemType: asset.product.category.name,
       assetName: asset.name,
       serialNumber: asset.serialNumber,
       condition: asset.condition,
       itemNotes: item.itemNotes ?? null,
     };
   });
+  const additionalRows = input.additionalItems.map((item) => ({
+    assetId: null,
+    assetNumber: null,
+    itemType: item.name,
+    assetName: item.specification ?? '',
+    serialNumber: item.serialNumber ?? null,
+    condition: item.condition,
+    itemNotes: item.itemNotes ?? null,
+  }));
+  return [...assetRows, ...additionalRows].map((row, sortOrder) => ({
+    ...row,
+    handoverFormId,
+    sortOrder,
+  }));
 }
 
-function buildFormData(
-  input: CreateHandoverFormInput,
-  snapshot: PartySnapshot,
-): Omit<Prisma.HandoverFormUncheckedCreateInput, 'id' | 'formNumber' | 'createdByUserId'> {
+/** Fields left out of the request stay undefined, which an update leaves alone. */
+function buildFormData(input: CreateHandoverFormInput, snapshot: PartySnapshot) {
   return {
     handoverType: input.handoverType,
-    handoverDate: input.handoverDate,
     itOfficerUserId: input.itOfficerUserId,
     fromUserId: input.fromUserId ?? null,
     toUserId: input.toUserId ?? null,
     acknowledgedByUserId: input.acknowledgedByUserId ?? null,
-    fromLocationId: input.fromLocationId ?? null,
-    toLocationId: input.toLocationId ?? null,
-    purpose: input.purpose ?? null,
-    notes: input.notes ?? null,
+    fromLocationId: input.fromLocationId,
+    toLocationId: input.toLocationId,
+    department: input.department,
+    purpose: input.purpose,
+    notes: input.notes,
     partySnapshot: snapshot as unknown as Prisma.InputJsonValue,
   };
 }
 
 // ── Create ──────────────────────────────────────────────────────────────────
 
-export async function createHandoverForm(input: CreateHandoverFormInput, userId: string) {
-  const company = await getCompanySetting();
+async function createLetters(
+  tx: PrismaTransactionClient,
+  inputs: CreateHandoverFormInput[],
+  refs: References,
+  userId: string,
+): Promise<string[]> {
+  const handoverDate = todayInJakarta();
+  // Inside the transaction: if anything fails, the counter rolls back too.
+  const formNumbers = await generateHandoverFormNumbers(tx, handoverDate, inputs.length);
 
-  return prisma.$transaction(async (tx) => {
-    const snapshot = await buildPartySnapshot(tx, input);
-
-    // Allocated inside the transaction: if anything below fails, the counter
-    // rolls back rather than burning a document number on a form that never
-    // existed.
-    const formNumber = await generateHandoverFormNumber(tx, {
-      divisionCode: company.divisionCode,
-      documentCode: company.documentCode,
-      date: input.handoverDate,
-    });
-
-    const created = await tx.handoverForm.create({
-      data: {
-        ...buildFormData(input, snapshot),
-        formNumber,
-        createdByUserId: userId,
-      },
-    });
-
-    const itemRows = await buildItemRows(tx, created.id, input.items);
-    await repo.createItemsInTransaction(tx, itemRows);
-
-    await repo.createAuditLogInTransaction(tx, {
+  const letters = inputs.map((input, i) => ({
+    input,
+    id: randomUUID(),
+    formNumber: formNumbers[i]!,
+  }));
+  await tx.handoverForm.createMany({
+    data: letters.map(({ input, id, formNumber }) => ({
+      ...buildFormData(input, buildPartySnapshot(input, refs)),
+      id,
+      formNumber,
+      handoverDate,
+      createdByUserId: userId,
+    })),
+  });
+  await repo.createItemsInTransaction(
+    tx,
+    letters.flatMap(({ input, id }) => buildItemRows(id, input, refs)),
+  );
+  await tx.auditLog.createMany({
+    data: letters.map(({ input, id, formNumber }) => ({
       userId,
-      action: 'CREATE',
+      action: 'CREATE' as const,
       resourceType: RESOURCE_TYPE,
-      resourceId: created.id,
+      resourceId: id,
       newValues: {
         formNumber,
-        handoverType: created.handoverType,
-        itemCount: itemRows.length,
-      } as unknown as Prisma.InputJsonValue,
-    });
-
-    return repo.findById(created.id, tx);
+        handoverType: input.handoverType,
+        itemCount: input.items.length + input.additionalItems.length,
+      },
+    })),
   });
+  return letters.map((l) => l.id);
+}
+
+export async function createHandoverForm(input: CreateHandoverFormInput, userId: string) {
+  return prisma.$transaction(async (tx) => {
+    const refs = await loadReferences(tx, [input]);
+    const [id] = await createLetters(tx, [input], refs, userId);
+    return repo.findById(id!, tx);
+  });
+}
+
+/** One letter per employee for what they already hold: all are made, or none. */
+export async function bulkCreateHandoverForms(input: BulkCreateHandoverFormInput, userId: string) {
+  const inputs: CreateHandoverFormInput[] = input.recipients.map((recipient) => ({
+    ...recipient,
+    handoverType: 'COMPANY_TO_EMPLOYEE',
+    itOfficerUserId: input.itOfficerUserId,
+    acknowledgedByUserId: input.acknowledgedByUserId,
+  }));
+
+  const ids = await prisma.$transaction(
+    async (tx) => {
+      const refs = await loadReferences(tx, inputs);
+      // The list was prepared from an earlier look at who holds what; an asset
+      // may have changed hands since then.
+      for (const recipient of input.recipients) {
+        for (const { assetId } of recipient.items) {
+          const asset = refs.assets.get(assetId)!;
+          if (asset.assignedToUserId !== recipient.toUserId) {
+            throw new AppError(
+              409,
+              'ASSET_HOLDER_CHANGED',
+              `${asset.assetNumber} is no longer assigned to ${refs.users.get(recipient.toUserId)!.name}. Reload the page and try again.`,
+            );
+          }
+        }
+      }
+      return createLetters(tx, inputs, refs, userId);
+    },
+    { timeout: 30_000 },
+  );
+
+  const forms = await repo.findDetailsByIds(ids);
+  return inOrder(ids, forms);
+}
+
+function inOrder<T extends { id: string }>(ids: string[], forms: T[]): T[] {
+  const byId = new Map(forms.map((f) => [f.id, f]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
 // ── Update ──────────────────────────────────────────────────────────────────
@@ -250,18 +382,17 @@ export async function updateHandoverForm(
     const existing = await requireForm(id, tx);
     assertEditable(existing.status);
 
-    const snapshot = await buildPartySnapshot(tx, input);
-
+    const refs = await loadReferences(tx, [input]);
     await tx.handoverForm.update({
       where: { id },
-      data: buildFormData(input, snapshot),
+      data: buildFormData(input, buildPartySnapshot(input, refs)),
     });
 
     // Items are replaced wholesale rather than diffed: they are a frozen
     // snapshot with no identity of their own, so a rewrite is both simpler
     // and guaranteed to leave no stale rows behind.
     await repo.deleteItemsInTransaction(tx, id);
-    const itemRows = await buildItemRows(tx, id, input.items);
+    const itemRows = buildItemRows(id, input, refs);
     await repo.createItemsInTransaction(tx, itemRows);
 
     await repo.createAuditLogInTransaction(tx, {
@@ -271,11 +402,13 @@ export async function updateHandoverForm(
       resourceId: id,
       oldValues: {
         handoverType: existing.handoverType,
-        handoverDate: existing.handoverDate,
+        toUserId: existing.toUserId,
+        fromUserId: existing.fromUserId,
       } as unknown as Prisma.InputJsonValue,
       newValues: {
         handoverType: input.handoverType,
-        handoverDate: input.handoverDate,
+        toUserId: input.toUserId ?? null,
+        fromUserId: input.fromUserId ?? null,
         itemCount: itemRows.length,
       } as unknown as Prisma.InputJsonValue,
     });
@@ -353,108 +486,157 @@ export async function cancelHandoverForm(id: string, reason: string, userId: str
 
 // ── PDF ─────────────────────────────────────────────────────────────────────
 
-function snapshotToParty(
-  entry: PartySnapshotEntry | null,
-  locationName: string | null,
-): HandoverPdfParty | null {
-  if (!entry) return null;
-  return { name: entry.name, employeeId: entry.employeeId, locationName };
+/** AMS numbers identical devices "… - Unit 3"; that is not part of the model name. */
+function specificationOf(assetName: string): string | null {
+  return assetName.replace(/\s+-\s+Unit \d+$/i, '').trim() || null;
 }
 
-/**
- * Renders the BAST PDF and, on the first render, promotes DRAFT → ISSUED.
- *
- * The transition lives here rather than in a separate "issue" endpoint
- * because downloading the PDF is precisely the moment the document escapes
- * into the physical world; any later edit would desync paper from database.
- */
-export async function generateHandoverFormPdf(
-  id: string,
-  userId: string,
-): Promise<{ buffer: Buffer; formNumber: string }> {
-  const form = await getHandoverForm(id);
+function toLetter(
+  form: repo.HandoverFormDetail,
+  company: { legalName: string; logoPath: string | null },
+): HandoverPdfData {
+  const snapshot = form.partySnapshot as unknown as PartySnapshot | null;
+  // The live rows are only a fallback for forms without a snapshot.
+  const from = snapshot?.fromUser ?? form.fromUser;
+  const to = snapshot?.toUser ?? form.toUser;
+  const officer = snapshot?.itOfficer ?? form.itOfficer;
+  const acknowledged = snapshot?.acknowledgedBy ?? null;
+  const employee = form.handoverType === 'EMPLOYEE_TO_COMPANY' ? from : to;
 
-  if (form.status === 'CANCELLED') {
-    throw new AppError(
-      409,
-      'HANDOVER_FORM_CANCELLED',
-      'Cannot generate a PDF for a cancelled handover form',
-    );
-  }
-
-  const company = await getCompanySetting();
-  const snapshot = (form.partySnapshot as unknown as PartySnapshot | null) ?? null;
-
-  // Fall back to the live relations only when the snapshot is missing (rows
-  // predating this field). Normal path always reads the frozen copy.
-  const itOfficer: HandoverPdfParty = snapshotToParty(
-    snapshot?.itOfficer ?? null,
-    null,
-  ) ?? {
-    name: form.itOfficer?.name ?? '-',
-    employeeId: form.itOfficer?.employeeId ?? null,
-    locationName: null,
-  };
-
-  const appUrl = process.env['NEXT_PUBLIC_APP_URL'] ?? 'http://localhost:3000';
-
-  const data: HandoverPdfData = {
+  return {
     formNumber: form.formNumber,
     handoverType: form.handoverType,
-    handoverDate: form.handoverDate,
-    company: {
-      name: company.name,
-      address: company.address,
-      city: company.city,
-      province: company.province,
-      postalCode: company.postalCode,
-      phone: company.phone,
-      email: company.email,
-      website: company.website,
-      logoAbsolutePath: resolveLogoPath(company.logoUrl),
+    letterDate: form.handoverDate,
+    companyName: company.legalName,
+    logoPath: company.logoPath,
+    employee: {
+      name: employee?.name ?? '-',
+      employeeId: employee?.employeeId ?? '-',
+      department: form.department,
     },
-    firstParty: snapshotToParty(
-      snapshot?.fromUser ?? null,
-      snapshot?.fromLocationName ?? form.fromLocation?.name ?? null,
-    ),
-    secondParty: snapshotToParty(
-      snapshot?.toUser ?? null,
-      snapshot?.toLocationName ?? form.toLocation?.name ?? null,
-    ),
-    itOfficer,
-    acknowledgedBy: snapshotToParty(snapshot?.acknowledgedBy ?? null, null),
-    purpose: form.purpose,
-    notes: form.notes,
+    previousHolder:
+      form.handoverType === 'EMPLOYEE_TO_EMPLOYEE' && from
+        ? `${from.name} (ID ${from.employeeId})`
+        : null,
+    companySignatory: {
+      name: officer.name,
+      jobPosition: snapshot?.itOfficer?.jobPosition ?? null,
+    },
+    acknowledgedBy: acknowledged
+      ? { name: acknowledged.name, jobPosition: acknowledged.jobPosition ?? null }
+      : null,
     items: form.items.map((item) => ({
+      itemType: item.itemType,
+      specification: specificationOf(item.assetName),
       assetNumber: item.assetNumber,
-      assetName: item.assetName,
       serialNumber: item.serialNumber,
       condition: item.condition,
       itemNotes: item.itemNotes,
     })),
-    qrUrl: `${appUrl}/admin/handover-forms/${form.id}`,
   };
+}
 
-  const buffer = await renderHandoverFormPdf(data);
-
-  // Only after the render succeeds — a failed render must not lock the form.
-  if (form.status === 'DRAFT') {
-    await prisma.$transaction(async (tx) => {
-      await tx.handoverForm.update({
-        where: { id },
-        data: { status: 'ISSUED', pdfGeneratedAt: new Date() },
-      });
-      await repo.createAuditLogInTransaction(tx, {
-        userId,
-        action: 'PRINT',
-        resourceType: RESOURCE_TYPE,
-        resourceId: id,
-        newValues: { status: 'ISSUED', formNumber: form.formNumber } as unknown as Prisma.InputJsonValue,
-      });
+/**
+ * Rendering is what issues a letter: once the PDF is out, the number is on
+ * paper collecting signatures, so DRAFT becomes ISSUED and is locked. Called
+ * only after the render succeeded, so a failed render locks nothing.
+ */
+async function markIssued(forms: repo.HandoverFormDetail[], userId: string): Promise<void> {
+  const drafts = forms.filter((f) => f.status === 'DRAFT');
+  if (drafts.length === 0) return;
+  await prisma.$transaction(async (tx) => {
+    await tx.handoverForm.updateMany({
+      where: { id: { in: drafts.map((f) => f.id) }, status: 'DRAFT' },
+      data: { status: 'ISSUED', pdfGeneratedAt: new Date() },
     });
-  }
+    await tx.auditLog.createMany({
+      data: drafts.map((form) => ({
+        userId,
+        action: 'PRINT' as const,
+        resourceType: RESOURCE_TYPE,
+        resourceId: form.id,
+        newValues: { status: 'ISSUED', formNumber: form.formNumber },
+      })),
+    });
+  });
+}
 
-  return { buffer, formNumber: form.formNumber };
+function assertPrintable(form: { status: HandoverFormStatus; formNumber: string }): void {
+  if (form.status !== 'CANCELLED') return;
+  throw new AppError(
+    409,
+    'HANDOVER_FORM_CANCELLED',
+    `Cannot generate a PDF for a cancelled handover form (${form.formNumber})`,
+  );
+}
+
+async function letterCompany() {
+  const [company, letter] = await Promise.all([getCompanySetting(), getLetterSettings()]);
+  return { legalName: letter.legalName, logoPath: resolveLogoPath(company.logoUrl) };
+}
+
+export interface HandoverFile {
+  buffer: Buffer;
+  fileName: string;
+  contentType: string;
+}
+
+export async function generateHandoverFormPdf(id: string, userId: string): Promise<HandoverFile> {
+  const form = await getHandoverForm(id);
+  assertPrintable(form);
+  const letter = toLetter(form, await letterCompany());
+  const buffer = await renderHandoverLetters([letter]);
+  await markIssued([form], userId);
+  return {
+    buffer,
+    fileName: handoverPdfFileName(letter.employee.name),
+    contentType: 'application/pdf',
+  };
+}
+
+/** Several letters at once: one PDF to print, or a ZIP with a PDF per employee. */
+export async function downloadHandoverForms(
+  ids: string[],
+  format: 'pdf' | 'zip',
+  userId: string,
+): Promise<HandoverFile> {
+  const forms = inOrder(ids, await repo.findDetailsByIds(ids));
+  if (forms.length !== ids.length) {
+    throw new AppError(404, 'HANDOVER_FORM_NOT_FOUND', 'One or more handover forms were not found');
+  }
+  forms.forEach(assertPrintable);
+
+  const company = await letterCompany();
+  const letters = forms.map((form) => toLetter(form, company));
+  const baseName = `Surat Pernyataan Inventaris - ${letters.length} karyawan`;
+  let file: HandoverFile;
+  if (format === 'pdf') {
+    file = {
+      buffer: await renderHandoverLetters(letters),
+      fileName: `${baseName}.pdf`,
+      contentType: 'application/pdf',
+    };
+  } else {
+    const entries = [];
+    const used = new Set<string>();
+    for (const letter of letters) {
+      // Two letters for one person, or two people with one name.
+      const name = handoverPdfFileName(letter.employee.name);
+      let unique = name;
+      for (let n = 2; used.has(unique.toLowerCase()); n++) {
+        unique = name.replace(/\.pdf$/, ` (${n}).pdf`);
+      }
+      used.add(unique.toLowerCase());
+      entries.push({ name: unique, data: await renderHandoverLetters([letter]) });
+    }
+    file = {
+      buffer: createZip(entries),
+      fileName: `${baseName}.zip`,
+      contentType: 'application/zip',
+    };
+  }
+  await markIssued(forms, userId);
+  return file;
 }
 
 /**

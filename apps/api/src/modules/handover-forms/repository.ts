@@ -63,7 +63,10 @@ function buildWhere(filters: HandoverFormListFilters): Prisma.HandoverFormWhereI
       { purpose: { contains: search, mode: 'insensitive' } },
       { fromUser: { name: { contains: search, mode: 'insensitive' } } },
       { toUser: { name: { contains: search, mode: 'insensitive' } } },
+      { fromUser: { employeeId: { contains: search, mode: 'insensitive' } } },
+      { toUser: { employeeId: { contains: search, mode: 'insensitive' } } },
       { items: { some: { assetNumber: { contains: search, mode: 'insensitive' } } } },
+      { items: { some: { serialNumber: { contains: search, mode: 'insensitive' } } } },
     ];
   }
 
@@ -77,7 +80,8 @@ export async function findMany(filters: HandoverFormListFilters, skip: number, t
     prisma.handoverForm.findMany({
       where,
       include: listInclude,
-      orderBy: [{ handoverDate: 'desc' }, { createdAt: 'desc' }],
+      // Letters made together share a timestamp, so the number decides.
+      orderBy: [{ handoverDate: 'desc' }, { createdAt: 'desc' }, { formNumber: 'desc' }],
       skip,
       take,
     }),
@@ -99,19 +103,11 @@ export function findBareById(id: string, tx?: PrismaTransactionClient) {
   return (tx ?? prisma).handoverForm.findFirst({ where: { id, deletedAt: null } });
 }
 
-export function createInTransaction(
-  tx: PrismaTransactionClient,
-  data: Prisma.HandoverFormCreateInput,
-) {
-  return tx.handoverForm.create({ data, include: detailInclude });
-}
-
-export function updateInTransaction(
-  tx: PrismaTransactionClient,
-  id: string,
-  data: Prisma.HandoverFormUpdateInput,
-) {
-  return tx.handoverForm.update({ where: { id }, data, include: detailInclude });
+export function findDetailsByIds(ids: string[]) {
+  return prisma.handoverForm.findMany({
+    where: { id: { in: ids }, deletedAt: null },
+    include: detailInclude,
+  });
 }
 
 export function deleteItemsInTransaction(tx: PrismaTransactionClient, handoverFormId: string) {
@@ -139,7 +135,8 @@ export function findAssetsByIds(tx: PrismaTransactionClient, assetIds: string[])
       name: true,
       serialNumber: true,
       condition: true,
-      status: true,
+      assignedToUserId: true,
+      product: { select: { category: { select: { name: true } } } },
     },
   });
 }
@@ -147,7 +144,14 @@ export function findAssetsByIds(tx: PrismaTransactionClient, assetIds: string[])
 export function findUsersByIds(tx: PrismaTransactionClient, userIds: string[]) {
   return tx.user.findMany({
     where: { id: { in: userIds }, deletedAt: null },
-    select: { id: true, name: true, employeeId: true, email: true },
+    select: {
+      id: true,
+      name: true,
+      employeeId: true,
+      email: true,
+      jobPosition: true,
+      status: true,
+    },
   });
 }
 
@@ -155,6 +159,52 @@ export function findLocationsByIds(tx: PrismaTransactionClient, locationIds: str
   return tx.location.findMany({
     where: { id: { in: locationIds }, deletedAt: null },
     select: { id: true, name: true },
+  });
+}
+
+/** Active employees, plus anyone who left but still holds assets to return. */
+export function findPotentialParties() {
+  return prisma.user.findMany({
+    where: {
+      deletedAt: null,
+      OR: [{ status: 'ACTIVE' }, { assignedAssets: { some: { deletedAt: null } } }],
+    },
+    select: {
+      id: true,
+      name: true,
+      employeeId: true,
+      jobPosition: true,
+      status: true,
+      assignedAssets: {
+        where: { deletedAt: null },
+        orderBy: { assetNumber: 'asc' },
+        select: {
+          id: true,
+          assetNumber: true,
+          name: true,
+          serialNumber: true,
+          condition: true,
+          product: { select: { category: { select: { name: true } } } },
+        },
+      },
+    },
+    orderBy: [{ name: 'asc' }, { employeeId: 'asc' }],
+  });
+}
+
+/** Letters that still count, newest first, with the assets each one covers. */
+export function findLettersForCoverage() {
+  return prisma.handoverForm.findMany({
+    where: { deletedAt: null, status: { not: 'CANCELLED' } },
+    orderBy: [{ createdAt: 'desc' }, { formNumber: 'desc' }],
+    select: {
+      id: true,
+      formNumber: true,
+      toUserId: true,
+      fromUserId: true,
+      department: true,
+      items: { where: { assetId: { not: null } }, select: { assetId: true } },
+    },
   });
 }
 

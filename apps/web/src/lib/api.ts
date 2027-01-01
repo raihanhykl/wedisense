@@ -132,9 +132,31 @@ export async function apiDelete<T>(url: string): Promise<T> {
  * header and get a 401. Callers wrap the result in `URL.createObjectURL()`
  * and MUST revoke it when done.
  */
-export async function apiGetBlob(url: string): Promise<Blob> {
-  const res = await api.get<Blob>(url, { responseType: "blob" });
-  return res.data;
+/**
+ * With `responseType: "blob"` an error body arrives as a Blob too. Unwrap it,
+ * so callers can show the server's message like for any other request.
+ */
+async function blobRequest(request: Promise<{ data: Blob }>): Promise<Blob> {
+  try {
+    return (await request).data;
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.data instanceof Blob) {
+      try {
+        err.response.data = JSON.parse(await err.response.data.text());
+      } catch {
+        // Not JSON (a proxy's error page): the caller's own message will do.
+      }
+    }
+    throw err;
+  }
+}
+
+export function apiGetBlob(url: string): Promise<Blob> {
+  return blobRequest(api.get<Blob>(url, { responseType: "blob" }));
+}
+
+export function apiPostBlob(url: string, data: unknown): Promise<Blob> {
+  return blobRequest(api.post<Blob>(url, data, { responseType: "blob" }));
 }
 
 /**

@@ -257,6 +257,8 @@ model User {
   createdProcurementBatches   ProcurementBatch[]    @relation("ProcurementBatchCreatedBy")
   receivedProcurementBatches  ProcurementBatch[]    @relation("ProcurementBatchReceivedBy")
   completedProcurementBatches ProcurementBatch[]    @relation("ProcurementBatchCompletedBy")
+  companyHandedOverBy         CompanySetting[]      @relation("CompanyHandedOverBy")
+  companyAcknowledgedBy       CompanySetting[]      @relation("CompanyAcknowledgedBy")
   handoverFormsAsItOfficer    HandoverForm[]        @relation("HandoverItOfficer")
   handoverFormsAsFromUser     HandoverForm[]        @relation("HandoverFromUser")
   handoverFormsAsToUser       HandoverForm[]        @relation("HandoverToUser")
@@ -1187,18 +1189,18 @@ model ProcurementBatchSequence {
 // movements — attaching this form to each of them.
 model HandoverForm {
   id           String             @id @default(uuid()) @db.Uuid
-  // Indonesian letter format, e.g. "001/BAST-IT/WDS/VIII/2026". Contains
-  // slashes, so it is NEVER a URL segment — routes address forms by `id`.
+  // Indonesian letter format, e.g. "001/SPI/WNET/XII/2026" (older forms
+  // still read "001/BAST-IT/WDS/VIII/2026"). Contains slashes, so it is NEVER
+  // a URL segment — routes address forms by `id`.
   formNumber   String             @unique @map("form_number")
   handoverType HandoverType       @map("handover_type")
   status       HandoverFormStatus @default(DRAFT) @map("status")
-  // Date the physical handover takes place; may differ from createdAt when
-  // the form is prepared ahead of time. Date-only — no meaningful time part.
+  // The day the letter was made (WIB), set by the server. Date-only.
   handoverDate DateTime           @map("handover_date") @db.Date
 
   // ── Parties ──
-  // The IT officer running the handover. Always present: even for an
-  // employee-to-employee transfer, IT witnesses and verifies.
+  // Who signs for the company: "Yang Menyerahkan", or "Yang Menerima" when an
+  // employee returns assets. (Column name predates the current letter.)
   itOfficerUserId      String  @map("it_officer_user_id") @db.Uuid
   // Nullable per direction: COMPANY_TO_EMPLOYEE has no outgoing employee,
   // EMPLOYEE_TO_COMPANY has no incoming one. Enforced in the Zod schema.
@@ -1214,6 +1216,10 @@ model HandoverForm {
   // A signed document must keep saying what was signed: renaming a user or
   // moving a location later must not retroactively alter the PDF.
   partySnapshot Json? @map("party_snapshot")
+
+  // Receiver's "Departemen/Divisi". Employees have no department field, so it
+  // is typed on the letter; when empty the PDF leaves a line to fill by hand.
+  department String? @map("department")
 
   purpose String? @map("purpose")
   notes   String? @map("notes")
@@ -1264,12 +1270,17 @@ model HandoverForm {
 // time, and `condition` in particular is the whole point of the signature
 // (the receiver attests to the condition they accepted).
 model HandoverFormItem {
-  id             String @id @default(uuid()) @db.Uuid
-  handoverFormId String @map("handover_form_id") @db.Uuid
-  assetId        String @map("asset_id") @db.Uuid
-  sortOrder      Int    @default(0) @map("sort_order")
+  id             String  @id @default(uuid()) @db.Uuid
+  handoverFormId String  @map("handover_form_id") @db.Uuid
+  // Null for additional items that are not registered in the AMS (mouse,
+  // laptop bag, charger, …); those have no asset number either.
+  assetId        String? @map("asset_id") @db.Uuid
+  sortOrder      Int     @default(0) @map("sort_order")
 
-  assetNumber  String  @map("asset_number")
+  assetNumber  String? @map("asset_number")
+  // "Jenis Barang". Null on forms made before this column existed.
+  itemType     String? @map("item_type")
+  // "Merk / Tipe / Spesifikasi"
   assetName    String  @map("asset_name")
   serialNumber String? @map("serial_number")
   condition    String  @map("condition")
@@ -1278,7 +1289,7 @@ model HandoverFormItem {
   createdAt DateTime @default(now()) @map("created_at")
 
   form  HandoverForm @relation(fields: [handoverFormId], references: [id], onDelete: Cascade)
-  asset Asset        @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  asset Asset?       @relation(fields: [assetId], references: [id], onDelete: Restrict)
 
   // An asset can appear at most once per form — listing it twice would make
   // the signed quantities ambiguous.
@@ -1318,7 +1329,17 @@ model CompanySetting {
   website    String? @map("website")
   logoUrl    String? @map("logo_url")
 
-  // Segments of the generated document number: "…/BAST-{divisionCode}/{documentCode}/…"
+  // Company name as written in letters, e.g. "PT Wedison New Energy Technology".
+  legalName String? @map("legal_name")
+
+  // Who signs handover letters for the company unless changed on the letter.
+  handedOverByUserId   String? @map("handed_over_by_user_id") @db.Uuid
+  acknowledgedByUserId String? @map("acknowledged_by_user_id") @db.Uuid
+
+  handedOverBy   User? @relation("CompanyHandedOverBy", fields: [handedOverByUserId], references: [id], onDelete: SetNull)
+  acknowledgedBy User? @relation("CompanyAcknowledgedBy", fields: [acknowledgedByUserId], references: [id], onDelete: SetNull)
+
+  // No longer used: handover letters now have a fixed "SPI/WNET" segment.
   documentCode String @default("WDS") @map("document_code")
   divisionCode String @default("IT") @map("division_code")
 

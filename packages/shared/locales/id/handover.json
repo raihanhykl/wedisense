@@ -1,49 +1,60 @@
 {
   "document": {
-    "title": "BERITA ACARA SERAH TERIMA ASET",
+    "title": {
+      "RECEIVE": "SURAT PERNYATAAN & SERAH TERIMA INVENTARIS PERUSAHAAN",
+      "RETURN": "SURAT PERNYATAAN PENGEMBALIAN INVENTARIS PERUSAHAAN"
+    },
+    "fileName": "Surat Pernyataan Inventaris - {name}",
     "numberLabel": "Nomor",
-    "openingParagraph": "Pada hari ini, {day} tanggal {date}, telah dilaksanakan serah terima aset dengan rincian sebagai berikut:",
-    "firstParty": "PIHAK PERTAMA (Yang Menyerahkan)",
-    "secondParty": "PIHAK KEDUA (Yang Menerima)",
-    "companyParty": "Perusahaan",
+    "opening": "Yang bertanda tangan di bawah ini:",
     "fields": {
-      "name": "Nama",
-      "employeeId": "NIK",
-      "location": "Lokasi",
-      "purpose": "Keperluan",
-      "notes": "Catatan"
+      "name": "Nama Lengkap",
+      "employeeId": "ID Karyawan",
+      "department": "Departemen/Divisi"
+    },
+    "statement": {
+      "COMPANY_TO_EMPLOYEE": "Dengan ini menyatakan telah menerima fasilitas inventaris milik **{company}** untuk menunjang pelaksanaan tugas dan pekerjaan sehari-hari (termasuk diizinkan untuk dibawa pulang selama masa kerja aktif), dengan rincian sebagai berikut:",
+      "EMPLOYEE_TO_EMPLOYEE": "Dengan ini menyatakan telah menerima fasilitas inventaris milik **{company}**, yang sebelumnya digunakan oleh **{previousHolder}**, untuk menunjang pelaksanaan tugas dan pekerjaan sehari-hari (termasuk diizinkan untuk dibawa pulang selama masa kerja aktif), dengan rincian sebagai berikut:",
+      "EMPLOYEE_TO_COMPANY": "Dengan ini menyatakan telah mengembalikan inventaris milik **{company}** dalam kondisi sebagaimana tercantum, dengan rincian sebagai berikut:"
     },
     "table": {
       "no": "No",
-      "assetNumber": "Nomor Aset",
-      "assetName": "Nama Aset",
-      "serialNumber": "Nomor Seri",
-      "condition": "Kondisi",
-      "itemNotes": "Keterangan"
+      "itemType": "Jenis Barang",
+      "specification": "Merk / Tipe / Spesifikasi",
+      "assetNumber": "Asset Number",
+      "serialNumber": "Serial Number\n(S/N)",
+      "condition": "Kondisi & Kelengkapan"
     },
     "condition": {
       "NEW": "Baru",
-      "GOOD": "Baik",
+      "GOOD": "Baik / Normal",
       "FAIR": "Cukup",
       "POOR": "Kurang",
       "DAMAGED": "Rusak"
     },
-    "closingParagraph": {
-      "COMPANY_TO_EMPLOYEE": "Dengan ditandatanganinya berita acara ini, PIHAK KEDUA menyatakan telah menerima aset tersebut di atas dalam kondisi sebagaimana tercantum, dan bertanggung jawab atas penggunaan serta pemeliharaannya selama masa penguasaan.",
-      "EMPLOYEE_TO_EMPLOYEE": "Dengan ditandatanganinya berita acara ini, PIHAK PERTAMA menyatakan telah menyerahkan dan PIHAK KEDUA menyatakan telah menerima aset tersebut di atas dalam kondisi sebagaimana tercantum. Tanggung jawab atas aset beralih kepada PIHAK KEDUA terhitung sejak tanggal berita acara ini.",
-      "EMPLOYEE_TO_COMPANY": "Dengan ditandatanganinya berita acara ini, PIHAK PERTAMA menyatakan telah mengembalikan aset tersebut di atas kepada perusahaan dalam kondisi sebagaimana tercantum, dan dibebaskan dari tanggung jawab atas aset dimaksud."
+    "termsIntro": "Sehubungan dengan penerimaan inventaris tersebut, saya menyatakan dan menyetujui hal-hal berikut:",
+    "terms": [
+      "Inventaris tersebut merupakan aset sah milik {company} dan semata-mata digunakan untuk kepentingan pekerjaan serta operasional perusahaan.",
+      "Saya bertanggung jawab penuh untuk menjaga, merawat, dan menggunakan inventaris dengan sebaik-baiknya, baik saat berada di lingkungan kantor maupun ketika dibawa pulang ke luar kantor.",
+      "Saya dilarang memindahtangankan, meminjamkan, menyewakan, menggadaikan, atau menggunakan inventaris untuk kepentingan pihak ketiga tanpa izin tertulis dari perusahaan.",
+      "Apabila terjadi kerusakan akibat kelalaian atau kehilangan atas inventaris tersebut, saya wajib segera melaporkan kepada tim HR/GA atau atasan langsung dan bersedia bertanggung jawab sesuai kebijakan perusahaan yang berlaku.",
+      "Saya wajib mengembalikan seluruh inventaris dalam kondisi lengkap dan baik kepada perusahaan paling lambat pada hari terakhir masa kerja (resign/berakhirnya kontrak) atau sewaktu-waktu apabila diminta oleh perusahaan."
+    ],
+    "closing": {
+      "RECEIVE": "Demikian surat pernyataan ini saya buat dengan sebenarnya dan penuh kesadaran untuk dipergunakan sebagaimana mestinya.",
+      "RETURN": "Dengan ditandatanganinya surat ini oleh seluruh pihak, saya dibebaskan dari tanggung jawab atas inventaris tersebut. Demikian surat pernyataan ini saya buat dengan sebenarnya dan penuh kesadaran untuk dipergunakan sebagaimana mestinya."
     },
+    "place": "Jakarta",
     "signatures": {
-      "handedOverBy": "Yang Menyerahkan",
-      "receivedBy": "Yang Menerima",
-      "itOfficer": "Petugas IT",
-      "acknowledgedBy": "Mengetahui"
+      "handedOverBy": "Yang Menyerahkan,",
+      "receivedBy": "Yang Menerima,",
+      "acknowledgedBy": "Mengetahui,",
+      "employee": "Karyawan",
+      "stampDuty": "(Materai Rp10.000)"
     },
     "footer": {
-      "page": "Halaman {current} dari {total}",
-      "scanHint": "Pindai untuk membuka data aset"
+      "page": "Halaman {current} dari {total}"
     },
-    "days": ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"],
     "months": [
       "Januari",
       "Februari",
