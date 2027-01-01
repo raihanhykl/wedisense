@@ -3,6 +3,8 @@ import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/error-handler.js';
 import * as repo from './repository.js';
 import { generateLabelsPdf, savePrintPdf } from '../../lib/pdf.js';
+import { parsePagination, buildPaginationMeta } from '../../utils/pagination.js';
+import type { PaginationQuery } from '@wedisense/shared';
 import type { CreateTemplateInput, UpdateTemplateInput, CreatePrintJobInput } from './schema.js';
 import type { AssetData, LabelField } from './types.js';
 
@@ -198,6 +200,17 @@ export async function createPrintJob(input: CreatePrintJobInput, userId: string)
     await repo.updatePrintJob(printJob.id, { status: 'FAILED' });
     throw error;
   }
+}
+
+// ── List Print Jobs ────────────────────────────────────────────
+
+export async function listPrintJobs(query: PaginationQuery) {
+  const { skip, take, page, limit } = parsePagination(query);
+  const [printJobs, total] = await Promise.all([
+    repo.findManyPrintJobs(skip, take),
+    repo.countPrintJobs(),
+  ]);
+  return { printJobs, meta: buildPaginationMeta(page, limit, total) };
 }
 
 // ── Get Print Job ──────────────────────────────────────────────
