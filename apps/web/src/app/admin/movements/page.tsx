@@ -11,6 +11,8 @@ import { usePermission } from "@/hooks/use-permission";
 import type { MovementListItem } from "@/types/admin";
 import MovementFormDialog from "@/components/shared/movement-form-dialog";
 import HandoverFormBadge from "@/components/handover/handover-form-badge";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 
 // ── Status badge colors ──────────────────────────────────────────────
 const STATUS_COLORS: Record<string, string> = {
@@ -89,6 +91,16 @@ const MOVEMENT_TYPES = [
 ];
 
 const STATUSES = ["PENDING", "APPROVED", "COMPLETED", "REJECTED", "CANCELLED"];
+
+const MOVEMENT_TYPE_OPTIONS = [
+  { value: "", label: "All Types" },
+  ...MOVEMENT_TYPES.map((t) => ({ value: t, label: t.replace(/_/g, " ") })),
+];
+
+const STATUS_OPTIONS = [
+  { value: "", label: "All Statuses" },
+  ...STATUSES.map((s) => ({ value: s, label: s })),
+];
 
 // ── Page ────────────────────────────────────────────────────────────
 export default function MovementsPage() {
@@ -217,37 +229,25 @@ export default function MovementsPage() {
 
       {/* Filters bar */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <input
+        <Input
           type="text"
           placeholder="Search by reference number..."
           value={search}
           onChange={(e) => handleSearchChange(e.target.value)}
-          className="w-full max-w-xs rounded-md border bg-background px-3 py-2 text-sm"
+          className="max-w-xs"
         />
-        <select
+        <SelectField
           value={typeFilter}
-          onChange={(e) => handleTypeChange(e.target.value)}
-          className="rounded-md border bg-background px-3 py-2 text-sm"
-        >
-          <option value="">All Types</option>
-          {MOVEMENT_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {t.replace(/_/g, " ")}
-            </option>
-          ))}
-        </select>
-        <select
+          onValueChange={handleTypeChange}
+          options={MOVEMENT_TYPE_OPTIONS}
+          className="w-52"
+        />
+        <SelectField
           value={statusFilter}
-          onChange={(e) => handleStatusChange(e.target.value)}
-          className="rounded-md border bg-background px-3 py-2 text-sm"
-        >
-          <option value="">All Statuses</option>
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
+          onValueChange={handleStatusChange}
+          options={STATUS_OPTIONS}
+          className="w-44"
+        />
       </div>
 
       {/* Table */}

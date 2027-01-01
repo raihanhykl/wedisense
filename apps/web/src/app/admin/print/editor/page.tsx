@@ -6,6 +6,9 @@ import { cn } from "@/lib/utils";
 import { apiGet, apiGetPaginated, apiPost, apiPut } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import ProtectedRoute from "@/components/shared/protected-route";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import FieldPalette from "@/components/label-editor/field-palette";
 import EditorCanvas from "@/components/label-editor/editor-canvas";
 import PropertyPanel from "@/components/label-editor/property-panel";
@@ -146,6 +149,8 @@ function EditorContent() {
           })),
           selectedFieldId: null,
         };
+        // Showing the saved template is not an edit.
+        isUndoRedoRef.current = true;
         setState(loadedState);
         setHistory([loadedState]);
         setHistoryIndex(0);
@@ -164,6 +169,8 @@ function EditorContent() {
       setHistory([state]);
       setHistoryIndex(0);
       initialLoadDone.current = true;
+      // An untouched blank template has nothing to lose.
+      isUndoRedoRef.current = true;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -314,21 +321,26 @@ function EditorContent() {
   return (
     <div className="flex h-screen flex-col">
       {/* ── Header ────────────────────────────────────────────── */}
-      <header className="sticky top-0 z-10 flex items-center gap-3 border-b bg-white px-4 py-2">
+      <header className="sticky top-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-white px-4 py-2">
         <button
           type="button"
-          onClick={() => {
+          onClick={() => void (async () => {
             if (isDirty) {
-              if (!window.confirm("You have unsaved changes. Leave without saving?")) return;
+              if (!(await confirmDialog({
+                title: "Unsaved changes",
+                description: "You have unsaved changes. Leave without saving?",
+                confirmLabel: "Leave",
+                destructive: true,
+              }))) return;
             }
             router.push("/admin/print");
-          }}
+          })()}
           className="rounded-md border px-3 py-1.5 text-sm hover:bg-accent"
         >
           &larr; Back
         </button>
 
-        <div className="h-6 w-px bg-gray-200" />
+        <div className="hidden h-6 w-px bg-gray-200 lg:block" />
 
         {/* Undo / Redo */}
         <button
@@ -350,23 +362,23 @@ function EditorContent() {
           Redo
         </button>
 
-        <div className="h-6 w-px bg-gray-200" />
+        <div className="hidden h-6 w-px bg-gray-200 lg:block" />
 
         {/* Template name */}
-        <input
+        <Input
           type="text"
           value={state.name}
           onChange={(e) =>
             setState((prev) => ({ ...prev, name: e.target.value }))
           }
           placeholder="Template Name"
-          className="w-48 rounded-md border bg-background px-2 py-1.5 text-sm font-medium"
+          className="w-48 font-medium"
         />
 
         {/* Paper size */}
         <div className="flex items-center gap-1 text-sm text-muted-foreground">
           <span>Size:</span>
-          <input
+          <Input
             type="number"
             min={10}
             max={300}
@@ -377,10 +389,10 @@ function EditorContent() {
                 paperWidthMm: parseInt(e.target.value, 10) || 10,
               }))
             }
-            className="w-16 rounded-md border bg-background px-2 py-1.5 text-sm"
+            className="w-16"
           />
           <span>&times;</span>
-          <input
+          <Input
             type="number"
             min={10}
             max={300}
@@ -391,7 +403,7 @@ function EditorContent() {
                 paperHeightMm: parseInt(e.target.value, 10) || 10,
               }))
             }
-            className="w-16 rounded-md border bg-background px-2 py-1.5 text-sm"
+            className="w-16"
           />
           <span>mm</span>
         </div>
@@ -480,20 +492,20 @@ function EditorContent() {
         <span className="text-sm font-medium text-muted-foreground">
           Preview Asset:
         </span>
-        <select
-          value={selectedAssetId}
-          onChange={(e) => setSelectedAssetId(e.target.value)}
-          className="max-w-xs flex-1 rounded-md border bg-background px-2 py-1.5 text-sm"
-        >
-          {previewAssets.length === 0 && (
-            <option value="">No assets available</option>
-          )}
-          {previewAssets.map((asset) => (
-            <option key={asset.id} value={asset.id}>
-              {asset.name} ({asset.assetNumber})
-            </option>
-          ))}
-        </select>
+        <SelectField
+          value={previewAsset?.id ?? ""}
+          aria-label="Preview asset"
+          onValueChange={setSelectedAssetId}
+          options={
+            previewAssets.length === 0
+              ? [{ value: "", label: "No assets available" }]
+              : previewAssets.map((asset) => ({
+                  value: asset.id,
+                  label: `${asset.name} (${asset.assetNumber})`,
+                }))
+          }
+          className="max-w-xs flex-1"
+        />
       </footer>
     </div>
   );

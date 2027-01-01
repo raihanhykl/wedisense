@@ -42,25 +42,6 @@ export const referenceQueryKeys = {
 
 // ── Hooks ───────────────────────────────────────────────────────────
 
-/**
- * Product autocomplete. Caches per search term — typing "lap" → "lapt" → "laptop"
- * creates three independent cache entries, each living 5 min after last use.
- * Empty string is the "all products" listing, which is what asset-form opens
- * with.
- */
-export function useProducts(search: string) {
-  return useQuery({
-    queryKey: referenceQueryKeys.products(search),
-    queryFn: async () => {
-      const data = await apiGet<ProductOption[]>("/api/products", {
-        search,
-        limit: 50,
-      });
-      return data;
-    },
-  });
-}
-
 /** Every location, archived ones included, nested as region › site › sub-area. */
 export function useLocationTree() {
   return useQuery({

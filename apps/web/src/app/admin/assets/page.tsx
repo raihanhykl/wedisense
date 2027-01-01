@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiGet, apiGetPaginated, apiDelete } from "@/lib/api";
 import api from "@/lib/api";
@@ -10,10 +11,15 @@ import type { PaginationMeta } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { cn } from "@/lib/utils";
 import { SelectField } from "@/components/ui/select-field";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { SearchPicker } from "@/components/ui/search-picker";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { citiesWithSites, locationLabel } from "@/lib/location-tree";
 import { usePermission } from "@/hooks/use-permission";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useAssetCategories, useLocationTree, useUsers, useProducts } from "@/hooks/use-reference-data";
+import { useAssetCategories, useLocationTree, type ProductOption } from "@/hooks/use-reference-data";
+import UserPicker from "@/components/shared/user-picker";
 import { useSavedViews } from "@/hooks/use-saved-views";
 import type { AssetListItem, SavedView, AssetListViewConfig } from "@/types/admin";
 import PrintDialog from "@/components/shared/print-dialog";
@@ -329,11 +335,12 @@ export default function AssetsPage() {
   // re-fetches these. Locations themselves come in via the tree picker
   // which has its own (cached) endpoint, so we don't fetch them flat here.
   const { data: categories = [] } = useAssetCategories();
-  const { data: users = [] } = useUsers();
-  // Product filter select is fed by a static all-products query (first 50).
-  // For fleets where >50 products exist, typing in the global Search box
-  // already matches product name/brand/model server-side.
-  const { data: productOptions = [] } = useProducts("");
+  // A bookmarked link or saved view carries only the product id.
+  const { data: filteredProduct } = useQuery({
+    queryKey: ["product", productFilter],
+    queryFn: () => apiGet<ProductOption>(`/api/products/${productFilter}`),
+    enabled: !!productFilter,
+  });
   // Saved views — shared cache with SavedViewsMenu (same query key) so the
   // dropdown reflects the same data we use for the default-view-apply
   // effect below.
@@ -634,7 +641,13 @@ export default function AssetsPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this asset?")) return;
+    const ok = await confirmDialog({
+      title: "Delete asset?",
+      description: "This cannot be undone.",
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/api/assets/${id}`);
       setSelectedIds((prev) => {
@@ -894,33 +907,31 @@ export default function AssetsPage() {
           onApply={applyView}
           onClear={clearActiveView}
         />
-        <input
+        <Input
           ref={searchInputRef}
           type="text"
           placeholder="Search by name, asset #, serial, assignee, product... (/)"
           value={searchInput}
           onChange={(e) => handleSearchChange(e.target.value)}
-          className="w-full max-w-xs rounded-md border bg-background px-3 py-2 text-sm"
+          className="w-full sm:max-w-xs"
           data-tour="asset-search"
         />
-        <select
+        <SelectField
           value={statusFilter}
-          onChange={(e) => handleStatusChange(e.target.value)}
-          className="max-w-full rounded-md border bg-background px-3 py-2 text-sm md:max-w-xs"
+          onValueChange={handleStatusChange}
+          options={[
+            { value: "", label: "All Statuses" },
+            ...statusOptions.map((s) => ({ value: s, label: s.replace(/_/g, " ") })),
+          ]}
+          className="w-full sm:w-44"
+          aria-label="Filter by status"
           data-tour="status-filter"
-        >
-          <option value="">All Statuses</option>
-          {statusOptions.map((s) => (
-            <option key={s} value={s}>
-              {s.replace(/_/g, " ")}
-            </option>
-          ))}
-        </select>
+        />
         <SelectField
           value={cityFilter}
           onValueChange={handleCityChange}
           options={cityOptions}
-          className="w-44"
+          className="w-full sm:w-44"
           aria-label="Filter by city"
           data-tour="asset-filter-city"
         />
@@ -930,11 +941,11 @@ export default function AssetsPage() {
           cityCode={cityFilter || undefined}
           placeholder="All Locations"
           clearLabel="All Locations"
-          className="w-56"
+          className="w-full sm:w-56"
           data-tour="location-tree-picker"
         />
         <CategoryTreePicker
-          className="w-52"
+          className="w-full sm:w-52"
           data-tour="category-filter"
           value={categoryFilter || null}
           onChange={(id) => handleCategoryChange(id ?? "")}
@@ -942,60 +953,45 @@ export default function AssetsPage() {
           placeholder="All Categories"
           clearLabel="All Categories"
         />
-        <select
+        <SelectField
           value={poFilter}
-          onChange={(e) => handlePoChange(e.target.value)}
-          className="max-w-full rounded-md border bg-background px-3 py-2 text-sm md:max-w-xs"
+          onValueChange={handlePoChange}
+          options={[
+            { value: "", label: "All POs" },
+            ...poOptions.map((po) => ({
+              value: po.id,
+              label: po.poNumber + (po.name ? ` — ${po.name}` : ""),
+            })),
+          ]}
+          className="w-full sm:w-52"
           data-tour="po-filter"
-          title="Filter by Purchase Order"
-        >
-          <option value="">All POs</option>
-          {poOptions.map((po) => (
-            <option key={po.id} value={po.id}>
-              {po.poNumber}
-              {po.name ? ` — ${po.name}` : ""}
-            </option>
-          ))}
-        </select>
-        <select
+          aria-label="Filter by Purchase Order"
+        />
+        <UserPicker
           value={assignedToFilter}
-          onChange={(e) => handleAssignedToChange(e.target.value)}
-          className="max-w-full rounded-md border bg-background px-3 py-2 text-sm md:max-w-xs"
+          onValueChange={handleAssignedToChange}
+          noneLabel="All Assignees"
+          className="w-full sm:w-52"
+          aria-label="Filter by Assigned User"
           data-tour="asset-filter-assignee"
-          title="Filter by Assigned User"
-        >
-          <option value="">All Assignees</option>
-          {[...users]
-            .sort((a, b) => a.name.localeCompare(b.name))
-            .map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-        </select>
-        <select
-          value={productFilter}
-          onChange={(e) => handleProductFilterChange(e.target.value)}
-          className="max-w-full rounded-md border bg-background px-3 py-2 text-sm md:max-w-xs"
+        />
+        <SearchPicker<ProductOption>
+          valueText={productFilter ? (filteredProduct?.name ?? "Selected product") : null}
+          placeholder="All Products"
+          searchPlaceholder="Name, brand or model"
+          ariaLabel="Filter by Product"
+          className="w-full sm:w-52"
           data-tour="asset-filter-product"
-          title="Filter by Product"
-        >
-          <option value="">All Products</option>
-          {productOptions.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-              {p.brand ? ` (${p.brand})` : ""}
-            </option>
-          ))}
-          {/* useProducts caps at 50 rows — flag truncation instead of
-              silently omitting the tail of large catalogs. */}
-          {productOptions.length >= 50 && (
-            <option value="" disabled>
-              Showing first 50 — use search to narrow down
-            </option>
+          queryKey={["asset-filter-products"]}
+          fetchItems={(q) => apiGet<ProductOption[]>("/api/products", { search: q || undefined, limit: 30 })}
+          renderItem={(p) => (
+            <>
+              <span className="font-medium">{p.name}</span>
+              {p.brand && <span className="text-xs text-muted-foreground">{p.brand}</span>}
+            </>
           )}
-        </select>
-
+          onSelect={(p) => handleProductFilterChange(p?.id ?? "")}
+        />
         {/* Density + Columns controls only affect the desktop table layout,
             so they're hidden on mobile (which uses cards). `ml-auto` pushes
             them to the right edge of the filter row on md+ screens. */}
@@ -1045,11 +1041,10 @@ export default function AssetsPage() {
                 )}
               >
                 <div className="mb-2 flex items-start gap-3">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={selected}
-                    onChange={() => toggleSelect(asset.id)}
-                    className="mt-1 h-4 w-4 rounded border-gray-300"
+                    onCheckedChange={() => toggleSelect(asset.id)}
+                    className="mt-1"
                     aria-label={`Select ${asset.assetNumber}`}
                   />
                   <div className="min-w-0 flex-1">
@@ -1142,11 +1137,9 @@ export default function AssetsPage() {
           <thead>
             <tr className="border-b bg-muted/50">
               <th className="px-3 py-3 text-left">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={allSelected}
-                  onChange={toggleSelectAll}
-                  className="h-4 w-4 rounded border-gray-300"
+                  onCheckedChange={toggleSelectAll}
                   aria-label="Select all on this page"
                 />
               </th>
@@ -1301,11 +1294,10 @@ export default function AssetsPage() {
                   )}
                 >
                   <td className="px-3 py-3">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={selectedIds.has(asset.id)}
-                      onChange={() => toggleSelect(asset.id)}
-                      className="h-4 w-4 rounded border-gray-300"
+                      onCheckedChange={() => toggleSelect(asset.id)}
+                      aria-label={`Select ${asset.assetNumber}`}
                     />
                   </td>
                   <td className="px-4 py-3">

@@ -10,6 +10,9 @@ import { apiDelete, apiGetPaginated } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { usePermission } from "@/hooks/use-permission";
 import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import type { VendorListItem } from "@/types/admin";
 import type { PaginationMeta } from "@/lib/api";
 
@@ -85,13 +88,13 @@ function VendorsContent() {
       );
       return;
     }
-    if (
-      !confirm(
-        `Delete vendor "${vendor.name}"? This is a soft-delete; the row will be hidden but historical references remain.`,
-      )
-    ) {
-      return;
-    }
+    const ok = await confirmDialog({
+      title: "Delete vendor",
+      description: `Delete vendor "${vendor.name}"? This is a soft-delete; the row will be hidden but historical references remain.`,
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/api/vendors/${vendor.id}`);
       toast.success(`Vendor deleted: ${vendor.name}`);
@@ -129,27 +132,28 @@ function VendorsContent() {
       {/* Filters */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="search"
+          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+          <Input
             placeholder="Search name, NPWP, email, contact…"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            className="w-full rounded-md border bg-background py-2 pl-8 pr-3 text-sm outline-none focus:border-primary"
+            className="pl-8"
           />
         </div>
-        <select
+        <SelectField
           value={activeFilter}
-          onChange={(e) => {
-            setActiveFilter(e.target.value as "" | "true" | "false");
+          onValueChange={(v) => {
+            setActiveFilter(v as "" | "true" | "false");
             setPage(1);
           }}
-          className="rounded-md border bg-background px-3 py-2 text-sm"
-        >
-          <option value="">All statuses</option>
-          <option value="true">Active only</option>
-          <option value="false">Inactive only</option>
-        </select>
+          options={[
+            { value: "", label: "All statuses" },
+            { value: "true", label: "Active only" },
+            { value: "false", label: "Inactive only" },
+          ]}
+          className="w-40"
+          aria-label="Filter by status"
+        />
       </div>
 
       {/* Table */}

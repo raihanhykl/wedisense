@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import Link from "next/link";
@@ -10,6 +10,10 @@ import LocationTreePicker from "@/components/shared/location-tree-picker";
 import { apiPost } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import type { ReportItem, ReportType, ReportSchedule } from "@/types/admin";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { DatePicker } from "@/components/ui/date-picker";
 
 // ── Schema ──────────────────────────────────────────────────────────
 const reportSchema = z.object({
@@ -53,6 +57,7 @@ export default function NewReportPage() {
     handleSubmit,
     watch,
     setValue,
+    control,
     formState: { errors, isSubmitting },
   } = useForm<ReportFormValues>({
     resolver: zodResolver(reportSchema),
@@ -117,11 +122,10 @@ export default function NewReportPage() {
           <label className="mb-1 block text-sm font-medium">
             Report Name <span className="text-destructive">*</span>
           </label>
-          <input
+          <Input
             type="text"
             {...register("name")}
             placeholder="e.g. Monthly Asset Summary"
-            className="w-full rounded-md border bg-background px-3 py-2 text-sm"
             data-tour="report-name-input"
           />
           {errors.name?.message && (
@@ -134,17 +138,18 @@ export default function NewReportPage() {
           <label className="mb-1 block text-sm font-medium">
             Report Type <span className="text-destructive">*</span>
           </label>
-          <select
-            {...register("type")}
-            className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-            data-tour="report-type-select"
-          >
-            {TYPE_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+          <Controller
+            control={control}
+            name="type"
+            render={({ field }) => (
+              <SelectField
+                value={field.value}
+                onValueChange={(v) => field.onChange(v as ReportType)}
+                options={TYPE_OPTIONS}
+                data-tour="report-type-select"
+              />
+            )}
+          />
           {errors.type?.message && (
             <p className="mt-1 text-xs text-destructive">{errors.type.message}</p>
           )}
@@ -155,34 +160,42 @@ export default function NewReportPage() {
           <label className="mb-2 block text-sm font-medium">
             Output Format <span className="text-destructive">*</span>
           </label>
-          <div className="flex gap-4">
-            {(["excel", "pdf"] as const).map((fmt) => (
-              <label key={fmt} className="flex items-center gap-2 text-sm">
-                <input
-                  type="radio"
-                  value={fmt}
-                  {...register("format")}
-                  className="h-4 w-4"
-                />
-                {fmt === "excel" ? "Excel (.xlsx)" : "PDF"}
-              </label>
-            ))}
-          </div>
+          <Controller
+            control={control}
+            name="format"
+            render={({ field }) => (
+              <RadioGroup
+                value={field.value}
+                onValueChange={field.onChange}
+                className="flex gap-4"
+              >
+                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                  <RadioGroupItem value="excel" />
+                  Excel (.xlsx)
+                </label>
+                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                  <RadioGroupItem value="pdf" />
+                  PDF
+                </label>
+              </RadioGroup>
+            )}
+          />
         </div>
 
         {/* Schedule */}
         <div>
           <label className="mb-1 block text-sm font-medium">Schedule</label>
-          <select
-            {...register("schedule")}
-            className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-          >
-            {SCHEDULE_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+          <Controller
+            control={control}
+            name="schedule"
+            render={({ field }) => (
+              <SelectField
+                value={field.value}
+                onValueChange={(v) => field.onChange(v as ReportSchedule)}
+                options={SCHEDULE_OPTIONS}
+              />
+            )}
+          />
         </div>
 
         {/* Parameters — dynamic per type */}
@@ -198,20 +211,30 @@ export default function NewReportPage() {
                 <label className="mb-1 block text-xs font-medium text-muted-foreground">
                   Start Date
                 </label>
-                <input
-                  type="date"
-                  {...register("paramStartDate")}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                <Controller
+                  control={control}
+                  name="paramStartDate"
+                  render={({ field }) => (
+                    <DatePicker
+                      value={field.value ?? ""}
+                      onValueChange={field.onChange}
+                    />
+                  )}
                 />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-muted-foreground">
                   End Date
                 </label>
-                <input
-                  type="date"
-                  {...register("paramEndDate")}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                <Controller
+                  control={control}
+                  name="paramEndDate"
+                  render={({ field }) => (
+                    <DatePicker
+                      value={field.value ?? ""}
+                      onValueChange={field.onChange}
+                    />
+                  )}
                 />
               </div>
             </div>
@@ -223,24 +246,22 @@ export default function NewReportPage() {
               <label className="mb-1 block text-xs font-medium text-muted-foreground">
                 Asset Status (leave blank for all)
               </label>
-              <select
-                {...register("paramStatus")}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-              >
-                <option value="">All Statuses</option>
-                {[
-                  "ACTIVE",
-                  "IDLE",
-                  "IN_MAINTENANCE",
-                  "DISPOSED",
-                  "LOST",
-                  "BORROWED",
-                ].map((s) => (
-                  <option key={s} value={s}>
-                    {s.replace(/_/g, " ")}
-                  </option>
-                ))}
-              </select>
+              <Controller
+                control={control}
+                name="paramStatus"
+                render={({ field }) => (
+                  <SelectField
+                    value={field.value ?? ""}
+                    onValueChange={field.onChange}
+                    options={[
+                      { value: "", label: "All Statuses" },
+                      ...["ACTIVE", "IDLE", "IN_MAINTENANCE", "DISPOSED", "LOST", "BORROWED"].map(
+                        (s) => ({ value: s, label: s.replace(/_/g, " ") }),
+                      ),
+                    ]}
+                  />
+                )}
+              />
             </div>
           )}
 
@@ -265,11 +286,10 @@ export default function NewReportPage() {
             <label className="mb-1 block text-xs font-medium text-muted-foreground">
               Notes / Additional filters
             </label>
-            <input
+            <Input
               type="text"
               {...register("paramNotes")}
               placeholder="Optional notes or extra context"
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
             />
           </div>
         </div>

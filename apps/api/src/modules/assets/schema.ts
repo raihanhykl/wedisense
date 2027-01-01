@@ -91,6 +91,8 @@ export const assetListFilterSchema = z.object({
   locationId: z.string().uuid().optional(),
   cityCode: z.string().optional(),
   assignedToUserId: z.string().uuid().optional(),
+  // Only assets nobody holds and that can still be handed out.
+  available: z.enum(['true']).optional(),
   // Filter by product — shows all assets of a specific product entry.
   productId: z.string().uuid().optional(),
   // Phase 17 — drill-down from batch detail page to its asset roster.

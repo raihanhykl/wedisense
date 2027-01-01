@@ -54,7 +54,13 @@ export default function HandoverFormBadge({
         className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${
           signed ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"
         } hover:underline`}
-        title={signed ? "Signed handover form" : "Handover form — scan not uploaded yet"}
+        title={
+          signed
+            ? "Signed handover form"
+            : form.status === "DRAFT"
+              ? "Draft handover form: the asset is locked until it is issued"
+              : "Handover form — scan not uploaded yet"
+        }
       >
         {signed ? <FileCheck2 className="h-3 w-3" /> : <FileText className="h-3 w-3" />}
         <span className="font-mono">{form.formNumber}</span>
@@ -71,7 +77,11 @@ export default function HandoverFormBadge({
           View scan
         </button>
       ) : (
-        !compact && <span className="text-muted-foreground">no scan uploaded</span>
+        !compact && (
+          <span className="text-muted-foreground">
+            {form.status === "DRAFT" ? "draft, not issued yet" : "no scan uploaded"}
+          </span>
+        )
       )}
     </span>
   );

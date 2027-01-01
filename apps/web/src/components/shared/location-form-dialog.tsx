@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,6 +9,8 @@ import { ExternalLink } from "lucide-react";
 import LocationTreePicker from "@/components/shared/location-tree-picker";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SelectField } from "@/components/ui/select-field";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { referenceQueryKeys } from "@/hooks/use-reference-data";
 import { getApiErrorMessage } from "@/lib/error";
 import { apiPost, apiPut, apiGet } from "@/lib/api";
@@ -155,6 +157,7 @@ export default function LocationFormDialog({
     setValue,
     clearErrors,
     watch,
+    control,
     formState: { errors },
   } = useForm<LocationFormValues>({
     resolver: zodResolver(locationSchema),
@@ -245,20 +248,13 @@ export default function LocationFormDialog({
     }
   };
 
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Backdrop */}
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-
-      {/* Dialog. max-h-[90vh] with internal scroll keeps the modal usable on
-          short viewports now that we've grown the form. */}
-      <div className="relative z-10 flex w-full max-w-2xl max-h-[90vh] flex-col rounded-lg border bg-card shadow-lg">
-        <header className="border-b px-6 py-4">
-          <h2 className="text-lg font-semibold">
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-2xl p-0 flex flex-col max-h-[calc(100dvh-2rem)]">
+        <header className="border-b px-6 py-4 pr-12">
+          <DialogTitle>
             {editingLocation ? "Edit Location" : "Add Location"}
-          </h2>
+          </DialogTitle>
         </header>
 
         <form
@@ -304,35 +300,37 @@ export default function LocationFormDialog({
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Name" error={errors.name?.message}>
-                  <input
+                  <Input
                     {...register("name")}
-                    className={inputCls(errors.name)}
+                    className={errors.name ? "border-destructive" : undefined}
                   />
                 </Field>
                 <Field label="Code" error={errors.code?.message}>
-                  <input
+                  <Input
                     {...register("code")}
-                    className={inputCls(errors.code)}
+                    className={errors.code ? "border-destructive" : undefined}
                   />
                 </Field>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Type" error={errors.type?.message}>
-                  <select
-                    {...register("type")}
-                    defaultValue=""
-                    className={inputCls(errors.type)}
-                  >
-                    <option value="" disabled>
-                      Select type
-                    </option>
-                    {LOCATION_TYPE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                  <Controller
+                    control={control}
+                    name="type"
+                    render={({ field }) => (
+                      <SelectField
+                        value={field.value ?? ""}
+                        onValueChange={field.onChange}
+                        options={[
+                          { value: "", label: "Select type" },
+                          ...LOCATION_TYPE_OPTIONS,
+                        ]}
+                        invalid={!!errors.type}
+                        aria-label="Type"
+                      />
+                    )}
+                  />
                 </Field>
                 {level === "SITE" && (
                   <label className="flex items-start gap-2 sm:mt-7">
@@ -384,7 +382,7 @@ export default function LocationFormDialog({
               </h3>
 
               <Field label="Address">
-                <input {...register("address")} className={inputCls(undefined)} />
+                <Input {...register("address")} />
               </Field>
 
               <div className="grid gap-4 sm:grid-cols-2">
@@ -438,12 +436,12 @@ export default function LocationFormDialog({
                   hint="Decimal degrees, e.g. -6.2088"
                   error={errors.latitude?.message}
                 >
-                  <input
+                  <Input
                     {...register("latitude")}
                     type="number"
                     step="any"
                     placeholder="-90 to 90"
-                    className={inputCls(errors.latitude)}
+                    className={errors.latitude ? "border-destructive" : undefined}
                   />
                 </Field>
                 <Field
@@ -451,12 +449,12 @@ export default function LocationFormDialog({
                   hint="Decimal degrees, e.g. 106.8456"
                   error={errors.longitude?.message}
                 >
-                  <input
+                  <Input
                     {...register("longitude")}
                     type="number"
                     step="any"
                     placeholder="-180 to 180"
-                    className={inputCls(errors.longitude)}
+                    className={errors.longitude ? "border-destructive" : undefined}
                   />
                 </Field>
               </div>
@@ -485,22 +483,22 @@ export default function LocationFormDialog({
                   label="Contact phone"
                   error={errors.contactPhone?.message}
                 >
-                  <input
+                  <Input
                     {...register("contactPhone")}
                     type="tel"
                     placeholder="+62 ..."
-                    className={inputCls(errors.contactPhone)}
+                    className={errors.contactPhone ? "border-destructive" : undefined}
                   />
                 </Field>
                 <Field
                   label="Contact email"
                   error={errors.contactEmail?.message}
                 >
-                  <input
+                  <Input
                     {...register("contactEmail")}
                     type="email"
                     placeholder="manager@example.com"
-                    className={inputCls(errors.contactEmail)}
+                    className={errors.contactEmail ? "border-destructive" : undefined}
                   />
                 </Field>
               </div>
@@ -510,11 +508,11 @@ export default function LocationFormDialog({
                 hint="Single primary photo. Upload UI lands later."
                 error={errors.photoUrl?.message}
               >
-                <input
+                <Input
                   {...register("photoUrl")}
                   type="url"
                   placeholder="https://…"
-                  className={inputCls(errors.photoUrl)}
+                  className={errors.photoUrl ? "border-destructive" : undefined}
                 />
               </Field>
             </section>
@@ -544,19 +542,12 @@ export default function LocationFormDialog({
             </button>
           </footer>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
 // ── Form-field primitives (local to this file — small, single-use) ───
-
-function inputCls(error: { message?: string } | undefined) {
-  return cn(
-    "w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40",
-    error && "border-destructive",
-  );
-}
 
 interface FieldProps {
   label: string;

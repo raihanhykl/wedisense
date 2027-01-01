@@ -1,25 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { apiGet, apiPost, apiPut } from "@/lib/api";
+import { apiPost, apiPut } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { cn } from "@/lib/utils";
 import type { MaintenanceScheduleItem } from "@/types/admin";
-
-// ── Option types ────────────────────────────────────────────────────
-interface AssetOption {
-  id: string;
-  name: string;
-  assetNumber: string;
-}
-
-interface UserOption {
-  id: string;
-  name: string;
-}
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input, Textarea } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import AssetPicker from "@/components/shared/asset-picker";
+import UserPicker from "@/components/shared/user-picker";
+import { DatePicker } from "@/components/ui/date-picker";
 
 // ── Frequency types ─────────────────────────────────────────────────
 const FREQUENCY_TYPES = [
@@ -30,6 +28,11 @@ const FREQUENCY_TYPES = [
   "QUARTERLY",
   "YEARLY",
 ] as const;
+
+const FREQUENCY_OPTIONS = FREQUENCY_TYPES.map((ft) => ({
+  value: ft,
+  label: ft.replace(/_/g, " "),
+}));
 
 // ── Zod schema ──────────────────────────────────────────────────────
 const scheduleSchema = z.object({
@@ -52,85 +55,6 @@ interface MaintenanceScheduleDialogProps {
   schedule?: MaintenanceScheduleItem | null;
 }
 
-// ── Searchable Select ───────────────────────────────────────────────
-function SearchableSelect({
-  label,
-  options,
-  value,
-  onChange,
-  error,
-  placeholder,
-}: {
-  label: string;
-  options: { id: string; display: string }[];
-  value: string;
-  onChange: (val: string) => void;
-  error?: string;
-  placeholder?: string;
-}) {
-  const [query, setQuery] = useState("");
-  const [isOpen, setIsOpen] = useState(false);
-
-  const filtered = useMemo(() => {
-    if (!query.trim()) return options;
-    const q = query.toLowerCase();
-    return options.filter((o) => o.display.toLowerCase().includes(q));
-  }, [options, query]);
-
-  const selectedLabel = options.find((o) => o.id === value)?.display ?? "";
-
-  return (
-    <div className="relative">
-      <label className="mb-1 block text-sm font-medium">{label}</label>
-      <input
-        type="text"
-        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-        placeholder={placeholder ?? `Search ${label.toLowerCase()}...`}
-        value={isOpen ? query : selectedLabel}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          if (!isOpen) setIsOpen(true);
-        }}
-        onFocus={() => {
-          setIsOpen(true);
-          setQuery("");
-        }}
-        onBlur={() => {
-          setTimeout(() => setIsOpen(false), 200);
-        }}
-      />
-      {isOpen && (
-        <div className="absolute z-50 mt-1 max-h-48 w-full overflow-y-auto rounded-md border bg-card shadow-md">
-          {filtered.length === 0 ? (
-            <div className="px-3 py-2 text-sm text-muted-foreground">
-              No results found
-            </div>
-          ) : (
-            filtered.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                className={cn(
-                  "block w-full px-3 py-2 text-left text-sm hover:bg-accent",
-                  opt.id === value && "bg-accent font-medium",
-                )}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  onChange(opt.id);
-                  setIsOpen(false);
-                }}
-              >
-                {opt.display}
-              </button>
-            ))
-          )}
-        </div>
-      )}
-      {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
-    </div>
-  );
-}
-
 // ── Component ───────────────────────────────────────────────────────
 export default function MaintenanceScheduleDialog({
   open,
@@ -139,8 +63,6 @@ export default function MaintenanceScheduleDialog({
   schedule,
 }: MaintenanceScheduleDialogProps) {
   const isEdit = !!schedule;
-  const [assets, setAssets] = useState<AssetOption[]>([]);
-  const [users, setUsers] = useState<UserOption[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
 
@@ -163,23 +85,8 @@ export default function MaintenanceScheduleDialog({
     },
   });
 
-  const fetchOptions = useCallback(async () => {
-    try {
-      const [assetData, userData] = await Promise.all([
-        apiGet<AssetOption[]>("/api/assets"),
-        // Unpaginated feed — the list endpoint would only return page 1.
-        apiGet<UserOption[]>("/api/users/options"),
-      ]);
-      setAssets(assetData);
-      setUsers(userData);
-    } catch {
-      // silently handle
-    }
-  }, []);
-
   useEffect(() => {
     if (open) {
-      void fetchOptions();
       if (schedule) {
         reset({
           assetId: schedule.asset.id,
@@ -202,7 +109,7 @@ export default function MaintenanceScheduleDialog({
         });
       }
     }
-  }, [open, schedule, reset, fetchOptions]);
+  }, [open, schedule, reset]);
 
   const onSubmit = async (data: ScheduleFormValues) => {
     setSubmitting(true);
@@ -210,7 +117,7 @@ export default function MaintenanceScheduleDialog({
     try {
       const payload = {
         ...data,
-        assignedToUserId: data.assignedToUserId || undefined,
+        assignedToUserId: data.assignedToUserId || null,
         description: data.description || undefined,
       };
       if (isEdit) {
@@ -231,61 +138,46 @@ export default function MaintenanceScheduleDialog({
     }
   };
 
-  const assetOptions = useMemo(
-    () =>
-      assets.map((a) => ({
-        id: a.id,
-        display: `${a.assetNumber} - ${a.name}`,
-      })),
-    [assets],
-  );
-
-  const userOptions = useMemo(
-    () => users.map((u) => ({ id: u.id, display: u.name })),
-    [users],
-  );
-
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border bg-card p-6 shadow-lg">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">
-            {isEdit ? "Edit Schedule" : "New Maintenance Schedule"}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            &times;
-          </button>
-        </div>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-lg space-y-4 p-6">
+        <DialogTitle>
+          {isEdit ? "Edit Schedule" : "New Maintenance Schedule"}
+        </DialogTitle>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           {/* Asset */}
-          <Controller
-            control={control}
-            name="assetId"
-            render={({ field }) => (
-              <SearchableSelect
-                label="Asset"
-                options={assetOptions}
-                value={field.value}
-                onChange={field.onChange}
-                error={errors.assetId?.message}
-              />
+          <div>
+            <label className="mb-1 block text-sm font-medium">
+              Asset <span className="text-destructive">*</span>
+            </label>
+            <Controller
+              control={control}
+              name="assetId"
+              render={({ field }) => (
+                <AssetPicker
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  current={schedule?.asset}
+                  // The server does not move a schedule to another asset.
+                  disabled={isEdit}
+                  invalid={!!errors.assetId}
+                />
+              )}
+            />
+            {errors.assetId?.message && (
+              <p className="mt-1 text-xs text-destructive">
+                {errors.assetId.message}
+              </p>
             )}
-          />
+          </div>
 
           {/* Title */}
           <div>
             <label className="mb-1 block text-sm font-medium">Title</label>
-            <input
+            <Input
               type="text"
               {...register("title")}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               placeholder="e.g. Monthly oil change"
             />
             {errors.title?.message && (
@@ -300,10 +192,9 @@ export default function MaintenanceScheduleDialog({
             <label className="mb-1 block text-sm font-medium">
               Description
             </label>
-            <textarea
+            <Textarea
               {...register("description")}
               rows={2}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               placeholder="Optional description..."
             />
           </div>
@@ -313,16 +204,17 @@ export default function MaintenanceScheduleDialog({
             <label className="mb-1 block text-sm font-medium">
               Frequency
             </label>
-            <select
-              {...register("frequencyType")}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-            >
-              {FREQUENCY_TYPES.map((ft) => (
-                <option key={ft} value={ft}>
-                  {ft.replace(/_/g, " ")}
-                </option>
-              ))}
-            </select>
+            <Controller
+              control={control}
+              name="frequencyType"
+              render={({ field }) => (
+                <SelectField
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  options={FREQUENCY_OPTIONS}
+                />
+              )}
+            />
           </div>
 
           {/* Next Due Date */}
@@ -330,10 +222,16 @@ export default function MaintenanceScheduleDialog({
             <label className="mb-1 block text-sm font-medium">
               Next Due Date
             </label>
-            <input
-              type="date"
-              {...register("nextDueDate")}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+            <Controller
+              control={control}
+              name="nextDueDate"
+              render={({ field }) => (
+                <DatePicker
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  invalid={!!errors.nextDueDate}
+                />
+              )}
             />
             {errors.nextDueDate?.message && (
               <p className="mt-1 text-xs text-destructive">
@@ -343,19 +241,24 @@ export default function MaintenanceScheduleDialog({
           </div>
 
           {/* Assigned To */}
-          <Controller
-            control={control}
-            name="assignedToUserId"
-            render={({ field }) => (
-              <SearchableSelect
-                label="Assigned To (optional)"
-                options={userOptions}
-                value={field.value ?? ""}
-                onChange={field.onChange}
-                placeholder="Search user..."
-              />
-            )}
-          />
+          <div>
+            <label className="mb-1 block text-sm font-medium">
+              Assigned To (optional)
+            </label>
+            <Controller
+              control={control}
+              name="assignedToUserId"
+              render={({ field }) => (
+                <UserPicker
+                  value={field.value ?? ""}
+                  onValueChange={field.onChange}
+                  current={schedule?.assignedTo}
+                  noneLabel="Nobody"
+                  aria-label="Assigned to"
+                />
+              )}
+            />
+          </div>
 
           {/* Is Active */}
           <div className="flex items-center gap-2">
@@ -413,7 +316,7 @@ export default function MaintenanceScheduleDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

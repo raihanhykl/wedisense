@@ -7,6 +7,7 @@ import {
   updateTemplateSchema,
   previewTemplateSchema,
   createPrintJobSchema,
+  listPrintJobsQuerySchema,
 } from './schema.js';
 import * as labelService from './service.js';
 import { getPrintPdfPath } from '../../lib/pdf.js';
@@ -83,6 +84,17 @@ router.post(
 );
 
 // ── Print Jobs ─────────────────────────────────────────────────
+
+// GET /api/print-jobs — paginated history, newest first
+router.get(
+  '/print-jobs',
+  authorize('assets:print'),
+  asyncHandler(async (req, res) => {
+    const query = listPrintJobsQuerySchema.parse(req.query);
+    const { printJobs, meta } = await labelService.listPrintJobs(query);
+    sendSuccess(res, printJobs, 200, meta);
+  }),
+);
 
 // POST /api/print-jobs — create print job
 router.post(

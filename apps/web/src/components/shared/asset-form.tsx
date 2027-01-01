@@ -5,9 +5,13 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { getApiErrorMessage } from "@/lib/error";
-import { useUsers, formatUserOption } from "@/hooks/use-reference-data";
 import AssetLocationFields from "@/components/shared/asset-location-fields";
 import ProductPicker from "@/components/shared/product-picker";
+import UserPicker from "@/components/shared/user-picker";
+import { SelectField } from "@/components/ui/select-field";
+import { DatePicker } from "@/components/ui/date-picker";
+import { Input, Textarea } from "@/components/ui/input";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import type { AssetFormData } from "@/types/admin";
 
 // ── Zod schema ──────────────────────────────────────────────────────
@@ -33,46 +37,54 @@ type AssetSchemaValues = z.infer<typeof assetSchema>;
 
 // ── Status & condition options ──────────────────────────────────────
 const STATUS_OPTIONS = [
-  "ACTIVE",
-  "IDLE",
-  "IN_MAINTENANCE",
-  "DISPOSED",
-  "LOST",
-  "BORROWED",
+  { value: "ACTIVE", label: "ACTIVE" },
+  { value: "IDLE", label: "IDLE" },
+  { value: "IN_MAINTENANCE", label: "IN MAINTENANCE" },
+  { value: "DISPOSED", label: "DISPOSED" },
+  { value: "LOST", label: "LOST" },
+  { value: "BORROWED", label: "BORROWED" },
 ];
 
-const CONDITION_OPTIONS = ["NEW", "GOOD", "FAIR", "POOR", "DAMAGED"];
+const CONDITION_OPTIONS = [
+  { value: "NEW", label: "NEW" },
+  { value: "GOOD", label: "GOOD" },
+  { value: "FAIR", label: "FAIR" },
+  { value: "POOR", label: "POOR" },
+  { value: "DAMAGED", label: "DAMAGED" },
+];
 
 // ── Props ───────────────────────────────────────────────────────────
 interface AssetFormProps {
   defaultValues?: AssetFormData;
-  /** Phase 17 v2: pre-fills the ProductPicker chip when editing an
-   *  existing asset. The form data only carries productId — the label
-   *  comes through this side-channel so we don't need an extra fetch
-   *  on mount just to render the selected product name. */
+  /** Pre-fills the ProductPicker chip when editing an existing asset.
+   *  The form data only carries productId — the label comes through
+   *  this side-channel so we don't need an extra fetch on mount. */
   defaultProductLabel?: string | null;
+  /** When editing an existing asset, the saved assignee may be resigned.
+   *  Pass them here so UserPicker can display their name even though they
+   *  won't appear in the active-users list. */
+  currentAssignee?: { id: string; name: string } | null;
+  /** Why the holder and location cannot be changed right now. */
+  moveLock?: React.ReactNode;
   onSubmit: (data: AssetFormData) => Promise<void>;
   submitLabel: string;
 }
+
+const labelClass = "mb-1 block text-sm font-medium";
+const errorClass = "mt-1 text-xs text-destructive";
 
 // ── Component ───────────────────────────────────────────────────────
 export default function AssetForm({
   defaultValues,
   defaultProductLabel,
+  currentAssignee,
+  moveLock,
   onSubmit,
   submitLabel,
 }: AssetFormProps) {
   const [submitting, setSubmitting] = useState(false);
-  // Holds the human-readable backend rejection (e.g. INVALID_STATUS_TRANSITION).
-  // Without this the rejected promise bubbles up to Next.js's dev overlay and
-  // the user sees a useless stack trace instead of the actual reason.
   const [submitError, setSubmitError] = useState<string | null>(null);
-  // Phase 17 v2 — track the picker's selected product label locally so
-  // the chip shows the name. Initialised from prop on mount.
   const [productLabel, setProductLabel] = useState(defaultProductLabel ?? "");
-
-  // Reference data via TanStack Query — cached across page mounts.
-  const { data: users = [] } = useUsers();
 
   const {
     register,
@@ -103,10 +115,6 @@ export default function AssetForm({
     },
   });
 
-  // Phase 17 v2: name auto-fill is now driven by the ProductPicker's
-  // onChange callback (see the field render below) — the picker hands
-  // us the chosen item with its label, so we don't need a follow-up
-  // products query to map id→name.
   void watch;
 
   const onFormSubmit = async (data: AssetSchemaValues) => {
@@ -114,15 +122,8 @@ export default function AssetForm({
     setSubmitError(null);
     try {
       await onSubmit(data as AssetFormData);
-      // After a successful save reset the form to the saved values so
-      // `isDirty` flips back to false. Otherwise the unsaved-changes guard
-      // would still fire when the user navigates away post-save.
       reset(data);
     } catch (err: unknown) {
-      // Surface the backend's message (e.g. the
-      // INVALID_STATUS_TRANSITION explanation when changing status to
-      // BORROWED) instead of letting the rejection escape to the global
-      // overlay.
       setSubmitError(getApiErrorMessage(err, "Failed to save asset. Please try again."));
     } finally {
       setSubmitting(false);
@@ -130,37 +131,28 @@ export default function AssetForm({
   };
 
   // ── Unsaved-changes guard ──────────────────────────────────────────
-  // Two layers:
-  //  1. Browser-level: `beforeunload` triggers the native "Leave site?"
-  //     prompt on hard navigation/reload/close. Standards mandate ignoring
-  //     custom messages — the browser shows its own.
-  //  2. In-app navigation (Cancel button, breadcrumb clicks): we own those
-  //     handlers, so a custom confirm() with a clear question is shown.
   useEffect(() => {
     if (!isDirty) return;
     const handler = (e: BeforeUnloadEvent) => {
       e.preventDefault();
-      // Required by Chrome. Modern browsers ignore the actual message.
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
   }, [isDirty]);
 
-  const handleCancel = () => {
+  const handleCancel = async () => {
     if (isDirty) {
-      const ok = window.confirm(
-        "You have unsaved changes. Are you sure you want to discard them?",
-      );
+      const ok = await confirmDialog({
+        title: "Discard changes?",
+        description: "You have unsaved changes. Are you sure you want to discard them?",
+        confirmLabel: "Discard",
+        destructive: true,
+      });
       if (!ok) return;
     }
     window.history.back();
   };
-
-  const fieldClass =
-    "w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50";
-  const labelClass = "mb-1 block text-sm font-medium";
-  const errorClass = "mt-1 text-xs text-destructive";
 
   return (
     <form
@@ -170,12 +162,16 @@ export default function AssetForm({
       {/* Product & Basic */}
       <fieldset className="min-w-0 rounded-lg border bg-card p-5">
         <legend className="px-2 text-lg font-semibold">Basic Info</legend>
+        {moveLock && (
+          <div
+            role="status"
+            className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          >
+            {moveLock}
+          </div>
+        )}
         <div className="mt-4 grid gap-4 [&>*]:min-w-0 sm:grid-cols-2">
-          {/* Product picker (Phase 17 v2 — autocomplete + quick-save).
-              Auto-fills the asset `name` field with the chosen
-              product's name on first pick (only when the form is in
-              create mode, so editing doesn't clobber a custom asset
-              name). */}
+          {/* Product picker */}
           <div>
             <label className={labelClass}>Product</label>
             <Controller
@@ -191,9 +187,6 @@ export default function AssetForm({
                   onChange={(next) => {
                     field.onChange(next?.id ?? "");
                     setProductLabel(next?.label ?? "");
-                    // Auto-seed asset name from product name on
-                    // create. Skip when editing (defaultValues present)
-                    // so we don't overwrite a customised label.
                     if (next && !defaultValues) {
                       setValue("name", next.label);
                     }
@@ -212,7 +205,7 @@ export default function AssetForm({
             <label htmlFor="name" className={labelClass}>
               Name
             </label>
-            <input id="name" {...register("name")} className={fieldClass} />
+            <Input id="name" {...register("name")} />
             {errors.name && (
               <p className={errorClass}>{errors.name.message}</p>
             )}
@@ -223,11 +216,7 @@ export default function AssetForm({
             <label htmlFor="serialNumber" className={labelClass}>
               Serial Number
             </label>
-            <input
-              id="serialNumber"
-              {...register("serialNumber")}
-              className={fieldClass}
-            />
+            <Input id="serialNumber" {...register("serialNumber")} />
           </div>
 
           {/* Location and sub-area */}
@@ -239,6 +228,7 @@ export default function AssetForm({
                 value={field.value}
                 onChange={field.onChange}
                 error={errors.locationId?.message}
+                disabled={Boolean(moveLock)}
               />
             )}
           />
@@ -248,18 +238,20 @@ export default function AssetForm({
             <label htmlFor="assignedToUserId" className={labelClass}>
               Assigned To
             </label>
-            <select
-              id="assignedToUserId"
-              {...register("assignedToUserId")}
-              className={fieldClass}
-            >
-              <option value="">-- Unassigned --</option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {formatUserOption(u)}
-                </option>
-              ))}
-            </select>
+            <Controller
+              name="assignedToUserId"
+              control={control}
+              render={({ field }) => (
+                <UserPicker
+                  id="assignedToUserId"
+                  value={field.value ?? ""}
+                  onValueChange={field.onChange}
+                  noneLabel="-- Unassigned --"
+                  disabled={Boolean(moveLock)}
+                  current={currentAssignee}
+                />
+              )}
+            />
           </div>
 
           {/* Status */}
@@ -267,17 +259,19 @@ export default function AssetForm({
             <label htmlFor="status" className={labelClass}>
               Status
             </label>
-            <select
-              id="status"
-              {...register("status")}
-              className={fieldClass}
-            >
-              {STATUS_OPTIONS.map((s) => (
-                <option key={s} value={s}>
-                  {s.replace(/_/g, " ")}
-                </option>
-              ))}
-            </select>
+            <Controller
+              name="status"
+              control={control}
+              render={({ field }) => (
+                <SelectField
+                  id="status"
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  options={STATUS_OPTIONS}
+                  invalid={!!errors.status}
+                />
+              )}
+            />
             {errors.status && (
               <p className={errorClass}>{errors.status.message}</p>
             )}
@@ -288,17 +282,19 @@ export default function AssetForm({
             <label htmlFor="condition" className={labelClass}>
               Condition
             </label>
-            <select
-              id="condition"
-              {...register("condition")}
-              className={fieldClass}
-            >
-              {CONDITION_OPTIONS.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+            <Controller
+              name="condition"
+              control={control}
+              render={({ field }) => (
+                <SelectField
+                  id="condition"
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  options={CONDITION_OPTIONS}
+                  invalid={!!errors.condition}
+                />
+              )}
+            />
             {errors.condition && (
               <p className={errorClass}>{errors.condition.message}</p>
             )}
@@ -314,54 +310,49 @@ export default function AssetForm({
             <label htmlFor="purchaseDate" className={labelClass}>
               Purchase Date
             </label>
-            <input
-              id="purchaseDate"
-              type="date"
-              {...register("purchaseDate")}
-              className={fieldClass}
+            <Controller
+              name="purchaseDate"
+              control={control}
+              render={({ field }) => (
+                <DatePicker
+                  id="purchaseDate"
+                  value={field.value ?? ""}
+                  onValueChange={field.onChange}
+                />
+              )}
             />
           </div>
           <div>
             <label htmlFor="purchasePrice" className={labelClass}>
               Purchase Price (IDR)
             </label>
-            <input
+            <Input
               id="purchasePrice"
               type="number"
               step="1"
               {...register("purchasePrice")}
-              className={fieldClass}
             />
           </div>
           <div>
             <label htmlFor="vendor" className={labelClass}>
               Vendor
             </label>
-            <input
-              id="vendor"
-              {...register("vendor")}
-              className={fieldClass}
-            />
+            <Input id="vendor" {...register("vendor")} />
           </div>
           <div>
             <label htmlFor="invoiceNumber" className={labelClass}>
               Invoice Number
             </label>
-            <input
-              id="invoiceNumber"
-              {...register("invoiceNumber")}
-              className={fieldClass}
-            />
+            <Input id="invoiceNumber" {...register("invoiceNumber")} />
           </div>
           <div>
             <label htmlFor="usefulLifeMonths" className={labelClass}>
               Useful Life (months)
             </label>
-            <input
+            <Input
               id="usefulLifeMonths"
               type="number"
               {...register("usefulLifeMonths")}
-              className={fieldClass}
             />
           </div>
         </div>
@@ -375,22 +366,32 @@ export default function AssetForm({
             <label htmlFor="warrantyStartDate" className={labelClass}>
               Warranty Start Date
             </label>
-            <input
-              id="warrantyStartDate"
-              type="date"
-              {...register("warrantyStartDate")}
-              className={fieldClass}
+            <Controller
+              name="warrantyStartDate"
+              control={control}
+              render={({ field }) => (
+                <DatePicker
+                  id="warrantyStartDate"
+                  value={field.value ?? ""}
+                  onValueChange={field.onChange}
+                />
+              )}
             />
           </div>
           <div>
             <label htmlFor="warrantyEndDate" className={labelClass}>
               Warranty End Date
             </label>
-            <input
-              id="warrantyEndDate"
-              type="date"
-              {...register("warrantyEndDate")}
-              className={fieldClass}
+            <Controller
+              name="warrantyEndDate"
+              control={control}
+              render={({ field }) => (
+                <DatePicker
+                  id="warrantyEndDate"
+                  value={field.value ?? ""}
+                  onValueChange={field.onChange}
+                />
+              )}
             />
           </div>
         </div>
@@ -400,19 +401,15 @@ export default function AssetForm({
       <fieldset className="min-w-0 rounded-lg border bg-card p-5">
         <legend className="px-2 text-lg font-semibold">Notes</legend>
         <div className="mt-4">
-          <textarea
+          <Textarea
             id="notes"
             rows={4}
             {...register("notes")}
-            className={fieldClass}
             placeholder="Additional notes..."
           />
         </div>
       </fieldset>
 
-      {/* Submission error banner — backend rejections (validation, status
-          transition guards, etc.) show here instead of bubbling to the
-          Next.js error overlay. */}
       {submitError && (
         <div
           role="alert"
@@ -426,7 +423,7 @@ export default function AssetForm({
       <div className="flex justify-end gap-3">
         <button
           type="button"
-          onClick={handleCancel}
+          onClick={() => void handleCancel()}
           className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-accent"
         >
           Cancel

@@ -2,6 +2,9 @@
 
 import { cn } from "@/lib/utils";
 import { ASSET_FIELD_OPTIONS, type EditorField } from "./types";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { Checkbox } from "@/components/ui/checkbox";
 
 interface PropertyPanelProps {
   field: EditorField | null;
@@ -16,6 +19,11 @@ const TYPE_LABELS: Record<EditorField["type"], string> = {
   field: "Asset Field",
   divider: "Divider",
 };
+
+const ASSET_FIELD_SELECT_OPTIONS = ASSET_FIELD_OPTIONS.map((opt) => ({
+  value: opt.key,
+  label: opt.label,
+}));
 
 export default function PropertyPanel({
   field,
@@ -71,28 +79,28 @@ export default function PropertyPanel({
             <label className="mb-1 block text-xs font-medium text-muted-foreground">
               X (mm)
             </label>
-            <input
+            <Input
               type="number"
               step={0.5}
               value={field.x}
               onChange={(e) =>
                 handleChange({ x: parseFloat(e.target.value) || 0 })
               }
-              className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+              className="text-sm"
             />
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">
               Y (mm)
             </label>
-            <input
+            <Input
               type="number"
               step={0.5}
               value={field.y}
               onChange={(e) =>
                 handleChange({ y: parseFloat(e.target.value) || 0 })
               }
-              className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+              className="text-sm"
             />
           </div>
         </div>
@@ -102,7 +110,7 @@ export default function PropertyPanel({
           <label className="mb-1 block text-xs font-medium text-muted-foreground">
             Width (mm)
           </label>
-          <input
+          <Input
             type="number"
             step={0.5}
             value={field.width ?? ""}
@@ -113,7 +121,7 @@ export default function PropertyPanel({
               });
             }}
             placeholder="Auto"
-            className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+            className="text-sm"
           />
         </div>
 
@@ -123,7 +131,7 @@ export default function PropertyPanel({
             <label className="mb-1 block text-xs font-medium text-muted-foreground">
               Height (mm)
             </label>
-            <input
+            <Input
               type="number"
               step={0.5}
               value={field.height ?? ""}
@@ -134,7 +142,7 @@ export default function PropertyPanel({
                 });
               }}
               placeholder="Auto"
-              className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+              className="text-sm"
             />
           </div>
         )}
@@ -145,19 +153,12 @@ export default function PropertyPanel({
             <label className="mb-1 block text-xs font-medium text-muted-foreground">
               Data Source
             </label>
-            <select
+            <SelectField
               value={field.field_key ?? "asset_number"}
-              onChange={(e) => {
-                handleChange({ field_key: e.target.value });
-              }}
-              className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
-            >
-              {ASSET_FIELD_OPTIONS.map((opt) => (
-                <option key={opt.key} value={opt.key}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              onValueChange={(val) => handleChange({ field_key: val })}
+              options={ASSET_FIELD_SELECT_OPTIONS}
+              className="text-sm"
+            />
           </div>
         )}
 
@@ -168,7 +169,7 @@ export default function PropertyPanel({
               <label className="mb-1 block text-xs font-medium text-muted-foreground">
                 Font Size
               </label>
-              <input
+              <Input
                 type="number"
                 min={4}
                 max={72}
@@ -178,16 +179,16 @@ export default function PropertyPanel({
                     font_size: parseInt(e.target.value, 10) || 10,
                   })
                 }
-                className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+                className="text-sm"
               />
             </div>
             <div className="flex items-center gap-2">
-              <input
-                type="checkbox"
+              <Checkbox
                 id="prop-bold"
                 checked={field.bold ?? false}
-                onChange={(e) => handleChange({ bold: e.target.checked })}
-                className="rounded border"
+                onCheckedChange={(checked) =>
+                  handleChange({ bold: checked === true })
+                }
               />
               <label htmlFor="prop-bold" className="text-sm font-medium">
                 Bold
@@ -202,26 +203,19 @@ export default function PropertyPanel({
             <label className="mb-1 block text-xs font-medium text-muted-foreground">
               Asset Field
             </label>
-            <select
+            <SelectField
               value={field.field_key ?? ""}
-              onChange={(e) => {
-                const opt = ASSET_FIELD_OPTIONS.find(
-                  (o) => o.key === e.target.value,
-                );
+              onValueChange={(val) => {
+                const opt = ASSET_FIELD_OPTIONS.find((o) => o.key === val);
                 handleChange({
-                  field_key: e.target.value,
+                  field_key: val,
                   label: opt?.label,
                 });
               }}
-              className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
-            >
-              <option value="">Select field...</option>
-              {ASSET_FIELD_OPTIONS.map((opt) => (
-                <option key={opt.key} value={opt.key}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              options={ASSET_FIELD_SELECT_OPTIONS}
+              placeholder="Select field..."
+              className="text-sm"
+            />
           </div>
         )}
 
@@ -232,26 +226,26 @@ export default function PropertyPanel({
               <label className="mb-1 block text-xs font-medium text-muted-foreground">
                 Custom Text
               </label>
-              <input
+              <Input
                 type="text"
                 value={field.custom_value ?? ""}
                 onChange={(e) =>
                   handleChange({ custom_value: e.target.value })
                 }
                 placeholder="Enter text..."
-                className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+                className="text-sm"
               />
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">
                 Label
               </label>
-              <input
+              <Input
                 type="text"
                 value={field.label ?? ""}
                 onChange={(e) => handleChange({ label: e.target.value })}
                 placeholder="Optional label"
-                className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+                className="text-sm"
               />
             </div>
           </>
@@ -263,12 +257,12 @@ export default function PropertyPanel({
             <label className="mb-1 block text-xs font-medium text-muted-foreground">
               Label
             </label>
-            <input
+            <Input
               type="text"
               value={field.label ?? ""}
               onChange={(e) => handleChange({ label: e.target.value })}
               placeholder="Optional label"
-              className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+              className="text-sm"
             />
           </div>
         )}

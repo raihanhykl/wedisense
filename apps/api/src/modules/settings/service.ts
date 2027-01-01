@@ -7,8 +7,7 @@ import type { UpdateCompanySettingInput } from './schema.js';
 /**
  * Fallback used only when the settings row is somehow absent (a DB restored
  * from before this feature, or a seed that was never run). Returning a
- * usable default rather than throwing keeps PDF generation working — a BAST
- * with a placeholder letterhead beats no BAST at all.
+ * usable default rather than throwing keeps letters working.
  */
 const FALLBACK: Omit<CompanySetting, 'id' | 'createdAt' | 'updatedAt' | 'updatedByUserId'> = {
   name: 'Wedison',
@@ -20,9 +19,17 @@ const FALLBACK: Omit<CompanySetting, 'id' | 'createdAt' | 'updatedAt' | 'updated
   email: null,
   website: null,
   logoUrl: null,
+  legalName: null,
+  handedOverByUserId: null,
+  acknowledgedByUserId: null,
   documentCode: 'WDS',
   divisionCode: 'IT',
 };
+
+const DEFAULT_LEGAL_NAME = 'PT Wedison New Energy Technology';
+
+/** Employee IDs of the usual signatories, used until Settings names others. */
+const DEFAULT_SIGNATORIES = { handedOverBy: '101026', acknowledgedBy: '2503020' } as const;
 
 /**
  * Reads the single company settings row, creating it on first access if the
@@ -35,6 +42,27 @@ export async function getCompanySetting(): Promise<CompanySetting> {
   return prisma.companySetting.create({ data: { ...FALLBACK } });
 }
 
+/** How handover letters are signed, with the built-in defaults filled in. */
+export async function getLetterSettings() {
+  const setting = await getCompanySetting();
+
+  const signatory = (userId: string | null, defaultEmployeeId: string) =>
+    prisma.user.findFirst({
+      // Someone who left must not be offered as a signatory.
+      where: {
+        ...(userId ? { id: userId } : { employeeId: defaultEmployeeId }),
+        deletedAt: null,
+        status: 'ACTIVE',
+      },
+      select: { id: true, name: true, employeeId: true, jobPosition: true },
+    });
+  const [handedOverBy, acknowledgedBy] = await Promise.all([
+    signatory(setting.handedOverByUserId, DEFAULT_SIGNATORIES.handedOverBy),
+    signatory(setting.acknowledgedByUserId, DEFAULT_SIGNATORIES.acknowledgedBy),
+  ]);
+  return { legalName: setting.legalName ?? DEFAULT_LEGAL_NAME, handedOverBy, acknowledgedBy };
+}
+
 export async function updateCompanySetting(
   input: UpdateCompanySettingInput,
   userId: string,
@@ -42,6 +70,14 @@ export async function updateCompanySetting(
   const current = await getCompanySetting();
 
   return prisma.$transaction(async (tx) => {
+    const signatoryIds = [
+      ...new Set([input.handedOverByUserId, input.acknowledgedByUserId].filter(Boolean)),
+    ] as string[];
+    const found = await tx.user.count({ where: { id: { in: signatoryIds }, deletedAt: null } });
+    if (found !== signatoryIds.length) {
+      throw new AppError(404, 'USER_NOT_FOUND', 'The chosen signatory was not found');
+    }
+
     const updated = await tx.companySetting.update({
       where: { id: current.id },
       data: { ...input, updatedByUserId: userId },

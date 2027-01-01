@@ -16,13 +16,19 @@ export const Dialog = DialogPrimitive.Root;
 export const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+>(({ className, children, onSubmit, ...props }, ref) => (
   <DialogPrimitive.Portal>
     <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
     <DialogPrimitive.Content
       ref={ref}
       aria-describedby={undefined}
       onInteractOutside={(e) => e.preventDefault()}
+      // React events bubble through portals: without this, submitting a form in
+      // a dialog also submits the form the dialog was opened from.
+      onSubmit={(e) => {
+        onSubmit?.(e);
+        e.stopPropagation();
+      }}
       className={cn(
         "fixed inset-x-4 bottom-4 z-50 mx-auto max-h-[calc(100dvh-2rem)] max-w-md overflow-y-auto rounded-lg border bg-card shadow-xl outline-none sm:inset-y-0 sm:my-auto sm:h-fit",
         "data-[state=open]:animate-in data-[state=open]:fade-in-0",

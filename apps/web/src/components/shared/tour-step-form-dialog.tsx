@@ -2,15 +2,24 @@
 
 /**
  * TourStepFormDialog — modal form to create or edit a single tour step.
- * Uses React Hook Form + Zod for validation. Closes on ESC or backdrop click.
+ * Uses React Hook Form + Zod for validation. Closes on ESC or backdrop click
+ * via Radix Dialog primitives.
  */
 
-import { useEffect, useId } from "react";
+import { useEffect } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import type { TourStepDto, TourStepPosition } from "@/types/admin";
 import TourTargetPicker from "./tour-target-picker";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { Checkbox } from "@/components/ui/checkbox";
 
 // ── Zod schema (mirrors backend tourStepSchema minus stepIndex — auto-assigned) ──
 const stepFormSchema = z.object({
@@ -26,7 +35,7 @@ const stepFormSchema = z.object({
 
 type StepFormValues = z.infer<typeof stepFormSchema>;
 
-const POSITIONS: { value: TourStepPosition; label: string }[] = [
+const POSITION_OPTIONS: { value: TourStepPosition; label: string }[] = [
   { value: "bottom", label: "Bottom" },
   { value: "top", label: "Top" },
   { value: "left", label: "Left" },
@@ -48,8 +57,6 @@ export default function TourStepFormDialog({
   onSave,
   onClose,
 }: TourStepFormDialogProps) {
-  const titleId = useId();
-
   const {
     register,
     handleSubmit,
@@ -100,16 +107,6 @@ export default function TourStepFormDialog({
     }
   }, [open, step, reset]);
 
-  // Close on ESC
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [open, onClose]);
-
   const permResource = watch("requiredPermissionResource");
   const permAction = watch("requiredPermissionAction");
   const hasPermission = permResource.trim() !== "" || permAction.trim() !== "";
@@ -134,22 +131,10 @@ export default function TourStepFormDialog({
     });
   });
 
-  if (!open) return null;
-
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="w-full max-w-lg overflow-y-auto rounded-lg border bg-card p-6 shadow-lg max-h-[90vh]">
-        <h2 id={titleId} className="mb-4 text-lg font-semibold">
-          {step ? "Edit step" : "Add step"}
-        </h2>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-lg space-y-4 p-6">
+        <DialogTitle>{step ? "Edit step" : "Add step"}</DialogTitle>
 
         <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
           {/* Title i18n key */}
@@ -157,11 +142,11 @@ export default function TourStepFormDialog({
             <label className="mb-1 block text-sm font-medium" htmlFor="step-title">
               Title i18n key <span className="text-destructive">*</span>
             </label>
-            <input
+            <Input
               id="step-title"
               {...register("title")}
               placeholder="e.g. tours.admin.dashboard.title"
-              className="w-full rounded-md border bg-background px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+              className="font-mono"
             />
             {errors.title && (
               <p className="mt-1 text-xs text-destructive">{errors.title.message}</p>
@@ -173,11 +158,11 @@ export default function TourStepFormDialog({
             <label className="mb-1 block text-sm font-medium" htmlFor="step-desc">
               Description i18n key <span className="text-destructive">*</span>
             </label>
-            <input
+            <Input
               id="step-desc"
               {...register("description")}
               placeholder="e.g. tours.admin.dashboard.description"
-              className="w-full rounded-md border bg-background px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+              className="font-mono"
             />
             {errors.description && (
               <p className="mt-1 text-xs text-destructive">{errors.description.message}</p>
@@ -212,11 +197,11 @@ export default function TourStepFormDialog({
               <label className="mb-1 block text-sm font-medium" htmlFor="step-route">
                 Route <span className="text-destructive">*</span>
               </label>
-              <input
+              <Input
                 id="step-route"
                 {...register("route")}
                 placeholder="/dashboard"
-                className="w-full rounded-md border bg-background px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+                className="font-mono"
               />
               {errors.route && (
                 <p className="mt-1 text-xs text-destructive">{errors.route.message}</p>
@@ -226,17 +211,18 @@ export default function TourStepFormDialog({
               <label className="mb-1 block text-sm font-medium" htmlFor="step-position">
                 Position
               </label>
-              <select
-                id="step-position"
-                {...register("position")}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
-              >
-                {POSITIONS.map((p) => (
-                  <option key={p.value} value={p.value}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
+              <Controller
+                control={control}
+                name="position"
+                render={({ field }) => (
+                  <SelectField
+                    id="step-position"
+                    value={field.value}
+                    onValueChange={field.onChange}
+                    options={POSITION_OPTIONS}
+                  />
+                )}
+              />
             </div>
           </div>
 
@@ -259,17 +245,15 @@ export default function TourStepFormDialog({
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <input
+                <Input
                   {...register("requiredPermissionResource")}
                   placeholder="resource (e.g. assets)"
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
                 />
               </div>
               <div>
-                <input
+                <Input
                   {...register("requiredPermissionAction")}
                   placeholder="action (e.g. create)"
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
                 />
               </div>
             </div>
@@ -280,11 +264,16 @@ export default function TourStepFormDialog({
 
           {/* Active toggle */}
           <div className="flex items-center gap-2">
-            <input
-              id="step-active"
-              type="checkbox"
-              {...register("isActive")}
-              className="h-4 w-4 rounded border-gray-300 accent-primary"
+            <Controller
+              control={control}
+              name="isActive"
+              render={({ field }) => (
+                <Checkbox
+                  id="step-active"
+                  checked={field.value}
+                  onCheckedChange={(checked) => field.onChange(checked === true)}
+                />
+              )}
             />
             <label htmlFor="step-active" className="text-sm font-medium">
               Active (show this step in tour)
@@ -308,7 +297,7 @@ export default function TourStepFormDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

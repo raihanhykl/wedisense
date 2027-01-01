@@ -10,6 +10,9 @@ import {
   PurchaseOrderStatusBadge,
   ProcurementBatchStatusBadge,
 } from "@/components/shared/procurement-status-badge";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { DateRangePicker } from "@/components/ui/date-picker";
 import type {
   ProcurementBatchListItem,
   PurchaseOrderListItem,
@@ -131,7 +134,7 @@ function PoRow({ po, expanded, onToggle, batches }: PoRowProps) {
             </button>
             <Link
               href={`/admin/purchase-orders/${po.id}`}
-              className="font-mono text-sm font-medium text-primary hover:underline"
+              className="whitespace-nowrap font-mono text-sm font-medium text-primary hover:underline"
             >
               {po.poNumber}
             </Link>
@@ -344,14 +347,13 @@ export default function PurchaseOrdersPage() {
             </label>
             <div className="relative mt-1">
               <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="text"
+              <Input
                 value={filters.search}
                 onChange={(e) =>
                   setFilters((p) => ({ ...p, search: e.target.value }))
                 }
                 placeholder="PO number, name, vendor…"
-                className="w-full rounded-md border bg-background py-1.5 pl-8 pr-3 text-sm outline-none focus:border-primary"
+                className="pl-8"
               />
             </div>
           </div>
@@ -359,47 +361,30 @@ export default function PurchaseOrdersPage() {
             <label className="block text-xs font-medium text-muted-foreground">
               Status
             </label>
-            <select
+            <SelectField
               value={filters.status}
-              onChange={(e) =>
+              onValueChange={(v) =>
                 setFilters((p) => ({
                   ...p,
-                  status: e.target.value as Filters["status"],
+                  status: v as Filters["status"],
                 }))
               }
-              className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm outline-none focus:border-primary"
-            >
-              {STATUS_OPTIONS.map((o) => (
-                <option key={o.value || "all"} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-muted-foreground">
-              PO date from
-            </label>
-            <input
-              type="date"
-              value={filters.poDateFrom}
-              onChange={(e) =>
-                setFilters((p) => ({ ...p, poDateFrom: e.target.value }))
-              }
-              className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm outline-none focus:border-primary"
+              options={STATUS_OPTIONS}
+              className="mt-1"
+              aria-label="Status filter"
             />
           </div>
-          <div>
+          <div className="lg:col-span-2">
             <label className="block text-xs font-medium text-muted-foreground">
-              PO date to
+              PO date range
             </label>
-            <input
-              type="date"
-              value={filters.poDateTo}
-              onChange={(e) =>
-                setFilters((p) => ({ ...p, poDateTo: e.target.value }))
+            <DateRangePicker
+              value={{ from: filters.poDateFrom, to: filters.poDateTo }}
+              onValueChange={(r) =>
+                setFilters((p) => ({ ...p, poDateFrom: r.from, poDateTo: r.to }))
               }
-              className="mt-1 w-full rounded-md border bg-background px-2 py-1.5 text-sm outline-none focus:border-primary"
+              label="PO date"
+              className="mt-1"
             />
           </div>
         </div>
@@ -481,17 +466,13 @@ export default function PurchaseOrdersPage() {
             <div className="flex items-center gap-3">
               <div className="flex items-center gap-2">
                 <span className="text-muted-foreground">Per page</span>
-                <select
-                  value={limit}
-                  onChange={(e) => setLimit(Number(e.target.value))}
-                  className="rounded-md border bg-background px-2 py-1 text-sm outline-none focus:border-primary"
-                >
-                  {PAGE_SIZE_OPTIONS.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
+                <SelectField
+                  value={String(limit)}
+                  onValueChange={(v) => setLimit(Number(v))}
+                  options={PAGE_SIZE_OPTIONS.map((s) => ({ value: String(s), label: String(s) }))}
+                  className="w-20"
+                  aria-label="Per page"
+                />
               </div>
               <div className="flex items-center gap-1">
                 <button

@@ -1,13 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import ProtectedRoute from "@/components/shared/protected-route";
 import AssetForm from "@/components/shared/asset-form";
 import { apiGet, apiPut } from "@/lib/api";
 import { assetFormToApiPayload } from "@/lib/asset-form-payload";
+import { draftLockingAsset } from "@/lib/handover";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { AssetFormData, AssetDetail } from "@/types/admin";
+import type { AssetFormData, AssetDetail, AssetUpdateResult } from "@/types/admin";
 
 // ── Edit form skeleton (matches AssetForm layout: header + 4 fieldset blocks).
 function EditFormSkeleton() {
@@ -63,11 +66,27 @@ function EditAssetContent() {
   }, [fetchAsset]);
 
   const handleSubmit = async (data: AssetFormData) => {
-    await apiPut<AssetDetail>(
+    const { handoverForm } = await apiPut<AssetUpdateResult>(
       `/api/assets/${params.id}`,
       assetFormToApiPayload(data),
     );
     router.push(`/admin/assets/${params.id}`);
+    if (!handoverForm) return;
+
+    // Not awaited: the save is done, and the dialog stays up over the next page.
+    const isDraft = handoverForm.status === "DRAFT";
+    void confirmDialog({
+      title: isDraft
+        ? `Draft letter ${handoverForm.formNumber} is ready`
+        : `Linked to letter ${handoverForm.formNumber}`,
+      description: isDraft
+        ? "The movement is saved. Check the letter, edit it if needed, then issue it. Until then this asset cannot be moved again."
+        : "The movement is saved with the letter you had already issued for this handover.",
+      confirmLabel: "Open letter",
+      cancelLabel: isDraft ? "Later" : "Close",
+    }).then((open) => {
+      if (open) router.push(`/admin/handover-forms/${handoverForm.id}`);
+    });
   };
 
   if (loading) {
@@ -89,6 +108,7 @@ function EditAssetContent() {
     );
   }
 
+  const draft = draftLockingAsset(asset);
   const defaultValues: AssetFormData = {
     productId: asset.product?.id ?? "",
     name: asset.name,
@@ -123,6 +143,21 @@ function EditAssetContent() {
         defaultProductLabel={asset.product?.name ?? null}
         onSubmit={handleSubmit}
         submitLabel="Save Changes"
+        currentAssignee={asset.assignedTo ?? null}
+        moveLock={
+          draft && (
+            <>
+              Assigned To and Location are locked until letter{" "}
+              <Link
+                href={`/admin/handover-forms/${draft.id}`}
+                className="font-mono font-medium underline"
+              >
+                {draft.formNumber}
+              </Link>{" "}
+              is issued.
+            </>
+          )
+        }
       />
     </div>
   );

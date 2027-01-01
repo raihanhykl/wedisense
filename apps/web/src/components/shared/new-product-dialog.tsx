@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import { useState } from "react";
 import { useAssetCategories } from "@/hooks/use-reference-data";
 import CategoryTreePicker from "@/components/shared/category-tree-picker";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 // ── New product dialog ──────────────────────────────────────────────
 // Small modal for adding a product the user couldn't find in the catalog.
@@ -30,6 +32,8 @@ export interface NewProductDialogProps {
     eanCode: string;
   }) => Promise<boolean>;
 }
+
+const labelClass = "mb-1 block text-sm font-medium";
 
 export default function NewProductDialog({
   initial,
@@ -59,55 +63,40 @@ export default function NewProductDialog({
     const ok = await onSubmit({ name, categoryId, brand, model, eanCode });
     setSubmitting(false);
     if (!ok) {
-      // onSubmit already toasted; just keep the dialog open so the user can retry.
       setError("Save failed. See the toast for details.");
     }
   };
 
-  // The dialog is position:fixed but still a DOM descendant of whatever
-  // <form> hosts the ProductPicker (PO page, asset forms). Without this
-  // trap, Enter inside a dialog input fires the browser's implicit
-  // submission of that ANCESTOR form — validating a half-filled PO form
-  // while the user is mid-dialog. Intercept Enter on text inputs and
-  // route it to the dialog's own submit instead.
-  const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== "Enter") return;
-    if ((e.target as HTMLElement).tagName !== "INPUT") return;
-    e.preventDefault();
-    if (!submitting) void submit();
-  };
-
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="new-product-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onKeyDown={handleKeyDown}
-    >
-      <div className="w-full max-w-md rounded-lg border bg-card p-6 shadow-lg">
-        <h2 id="new-product-title" className="mb-1 text-lg font-semibold">
-          New product
-        </h2>
-        <p className="mb-4 text-sm text-muted-foreground">
+    <Dialog open onOpenChange={(o) => !o && onCancel()}>
+      <DialogContent className="space-y-4 p-6">
+        <DialogTitle>New product</DialogTitle>
+        <p className="text-sm text-muted-foreground">
           Add this product to the catalog so you can link it to assets.
         </p>
 
-        <div className="space-y-3">
+        {/* Wrapping in a form lets Enter in any input trigger submit
+            without needing a custom keyDown handler. */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+          className="space-y-3"
+        >
           <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="np-name">
+            <label className={labelClass} htmlFor="np-name">
               Name <span className="text-destructive">*</span>
             </label>
-            <input
+            <Input
               id="np-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
               autoFocus
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="np-cat">
+            <label className={labelClass} htmlFor="np-cat">
               Category <span className="text-destructive">*</span>
             </label>
             <CategoryTreePicker
@@ -127,67 +116,63 @@ export default function NewProductDialog({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-sm font-medium" htmlFor="np-brand">
+              <label className={labelClass} htmlFor="np-brand">
                 Brand
               </label>
-              <input
+              <Input
                 id="np-brand"
                 value={brand}
                 onChange={(e) => setBrand(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
               />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium" htmlFor="np-model">
+              <label className={labelClass} htmlFor="np-model">
                 Model
               </label>
-              <input
+              <Input
                 id="np-model"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
               />
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium" htmlFor="np-ean">
+            <label className={labelClass} htmlFor="np-ean">
               EAN code
             </label>
-            <input
+            <Input
               id="np-ean"
               value={eanCode}
               onChange={(e) => setEanCode(e.target.value)}
               placeholder="13-digit barcode"
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
             />
           </div>
-        </div>
 
-        {error && (
-          <p role="alert" className="mt-3 text-sm text-destructive">
-            {error}
-          </p>
-        )}
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
 
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={submitting}
-            className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-accent disabled:opacity-50"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={() => void submit()}
-            disabled={submitting}
-            className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-          >
-            {submitting ? "Creating..." : "Create product"}
-          </button>
-        </div>
-      </div>
-    </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={submitting}
+              className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-accent disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            >
+              {submitting ? "Creating..." : "Create product"}
+            </button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

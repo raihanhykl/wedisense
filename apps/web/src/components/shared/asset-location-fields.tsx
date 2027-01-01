@@ -16,6 +16,7 @@ interface AssetLocationFieldsProps {
   label?: string;
   required?: boolean;
   error?: string;
+  disabled?: boolean;
 }
 
 /**
@@ -28,6 +29,7 @@ export default function AssetLocationFields({
   label = "Location",
   required,
   error,
+  disabled,
 }: AssetLocationFieldsProps) {
   const id = useId();
   const { data: tree } = useLocationTree();
@@ -49,6 +51,7 @@ export default function AssetLocationFields({
           onChange={(next) => next && next !== site?.id && onChange(next)}
           levels={SITE_ONLY}
           invalid={!!error}
+          disabled={disabled}
         />
         {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
       </div>
@@ -75,7 +78,7 @@ export default function AssetLocationFields({
                 ? "This location has no sub-areas"
                 : "Choose a location first"
           }
-          disabled={areas.length === 0 && !area}
+          disabled={disabled || (areas.length === 0 && !area)}
           data-tour="asset-sub-area"
         />
       </div>

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { apiPost } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import PasswordInput from "@/components/shared/password-input";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 // Phase 17 v2 — admin-driven password reset dialog.
 //
@@ -54,8 +55,6 @@ export default function ResetPasswordDialog({
     }
   }, [open]);
 
-  if (!open || !user) return null;
-
   const mismatch =
     confirmPassword.length > 0 && newPassword !== confirmPassword;
   const tooShort = newPassword.length > 0 && newPassword.length < MIN_LENGTH;
@@ -71,11 +70,11 @@ export default function ResetPasswordDialog({
     setSubmitting(true);
     setError(null);
     try {
-      await apiPost(`/api/users/${user.id}/reset-password`, {
+      await apiPost(`/api/users/${user!.id}/reset-password`, {
         actorPassword,
         newPassword,
       });
-      toast.success(`Password reset for ${user.name}`);
+      toast.success(`Password reset for ${user!.name}`);
       onSuccess?.();
       onClose();
     } catch (err) {
@@ -86,29 +85,18 @@ export default function ResetPasswordDialog({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="reset-password-title"
-    >
-      <div
-        className="w-full max-w-md rounded-lg bg-card p-5 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Dialog open={open && !!user} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-md p-5">
         <div className="mb-4 flex items-start gap-3">
           <div className="rounded-full bg-amber-100 p-2 text-amber-700">
             <KeyRound className="h-5 w-5" />
           </div>
-          <div>
-            <h2 id="reset-password-title" className="text-lg font-semibold">
-              Reset password
-            </h2>
+          <div className="min-w-0">
+            <DialogTitle>Reset password</DialogTitle>
             <p className="mt-0.5 text-xs text-muted-foreground">
               Override the password for{" "}
-              <span className="font-medium text-foreground">{user.name}</span>
-              {user.email ? ` (${user.email})` : ""}. The user will be signed
+              <span className="font-medium text-foreground">{user?.name}</span>
+              {user?.email ? ` (${user.email})` : ""}. The user will be signed
               out of any active sessions on their next request.
             </p>
           </div>
@@ -141,7 +129,7 @@ export default function ResetPasswordDialog({
               browser's password generator can suggest a strong one. */}
           <div>
             <label htmlFor="newPassword" className="block text-sm font-medium">
-              New password for {user.name.split(" ")[0]}{" "}
+              New password for {user?.name.split(" ")[0]}{" "}
               <span className="text-destructive">*</span>
             </label>
             <div className="mt-1">
@@ -211,7 +199,7 @@ export default function ResetPasswordDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

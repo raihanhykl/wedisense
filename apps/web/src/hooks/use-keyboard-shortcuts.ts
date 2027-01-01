@@ -33,6 +33,14 @@ export function useKeyboardShortcuts(
     if (!enabled) return;
     const handler = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
+      // A dialog, menu or picker owns the keyboard while focus is inside it.
+      // `defaultPrevented` covers the Escape that has just closed one.
+      if (
+        e.defaultPrevented ||
+        target?.closest("[role=dialog],[role=alertdialog],[role=menu],[role=listbox]")
+      ) {
+        return;
+      }
       const tag = target?.tagName;
       if (
         tag === "INPUT" ||

@@ -29,6 +29,11 @@ vi.mock('./service.js', () => ({
   deleteHandoverForm: vi.fn(),
   cancelHandoverForm: vi.fn(),
   generateHandoverFormPdf: vi.fn(),
+  listCandidates: vi.fn(),
+  getSignatoryDefaults: vi.fn(),
+  bulkCreateHandoverForms: vi.fn(),
+  downloadHandoverForms: vi.fn(),
+  issueHandoverForms: vi.fn(),
   attachSignedScan: vi.fn(),
   getSignedScan: vi.fn(),
   deleteSignedScan: vi.fn(),
@@ -94,7 +99,6 @@ function buildApp(user: AuthenticatedUser): Express {
 function validBody(overrides: Record<string, unknown> = {}) {
   return {
     handoverType: 'COMPANY_TO_EMPLOYEE',
-    handoverDate: '2026-08-12',
     itOfficerUserId: IT_OFFICER,
     toUserId: EMPLOYEE_B,
     items: [{ assetId: ASSET_ID }],
@@ -171,14 +175,14 @@ describe('handover-form permissions', () => {
 
 describe('POST /api/handover-forms — party rules', () => {
   it('creates a valid company-to-employee form', async () => {
-    mockCreate.mockResolvedValue({ id: FORM_ID, formNumber: '001/BAST-IT/WDS/VIII/2026' });
+    mockCreate.mockResolvedValue({ id: FORM_ID, formNumber: '001/SPI/WNET/VIII/2026' });
 
     const res = await request(buildApp(makeUser()))
       .post('/api/handover-forms')
       .send(validBody());
 
     expect(res.status).toBe(201);
-    expect(res.body.data.formNumber).toBe('001/BAST-IT/WDS/VIII/2026');
+    expect(res.body.data.formNumber).toBe('001/SPI/WNET/VIII/2026');
     expect(mockCreate).toHaveBeenCalledTimes(1);
     expect(mockCreate.mock.calls[0]![1]).toBe(USER_ID);
   });
@@ -193,8 +197,7 @@ describe('POST /api/handover-forms — party rules', () => {
   });
 
   it('422s a company-to-employee form that also names a handing-over employee', async () => {
-    // Would otherwise print a PIHAK PERTAMA block naming someone who never
-    // held the asset.
+    // Would otherwise name someone who never held the asset.
     const res = await request(buildApp(makeUser()))
       .post('/api/handover-forms')
       .send(validBody({ fromUserId: EMPLOYEE_A }));
@@ -284,6 +287,25 @@ describe('POST /api/handover-forms — items', () => {
 
     expect(res.status).toBe(422);
     expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('accepts a form with only additional items, and fills in their defaults', async () => {
+    mockCreate.mockResolvedValue({ id: FORM_ID });
+    const res = await request(buildApp(makeUser()))
+      .post('/api/handover-forms')
+      .send(validBody({ items: [], additionalItems: [{ name: ' Mouse ', specification: '' }] }));
+
+    expect(res.status).toBe(201);
+    expect(mockCreate.mock.calls[0]![0].additionalItems).toEqual([
+      { name: 'Mouse', specification: null, condition: 'GOOD' },
+    ]);
+  });
+
+  it('422s an additional item without a name', async () => {
+    const res = await request(buildApp(makeUser()))
+      .post('/api/handover-forms')
+      .send(validBody({ additionalItems: [{ name: '  ' }] }));
+    expect(res.status).toBe(422);
   });
 
   it('422s a form listing the same asset twice', async () => {
@@ -382,23 +404,99 @@ describe('handover-form lifecycle', () => {
   });
 });
 
+// ── Bulk ────────────────────────────────────────────────────────────────────
+
+describe('POST /api/handover-forms/bulk', () => {
+  const bulk = (recipients: unknown[]) => ({ itOfficerUserId: IT_OFFICER, recipients });
+  const send = (body: unknown, perms = ALL_PERMS) =>
+    request(buildApp(makeUser(perms))).post('/api/handover-forms/bulk').send(body as object);
+
+  it('creates letters for several employees', async () => {
+    (service.bulkCreateHandoverForms as MockFn).mockResolvedValue([{ id: FORM_ID }]);
+    const res = await send(
+      bulk([
+        { toUserId: EMPLOYEE_A, items: [{ assetId: ASSET_ID }] },
+        { toUserId: EMPLOYEE_B, additionalItems: [{ name: 'Charger' }] },
+      ]),
+    );
+    expect(res.status).toBe(201);
+  });
+
+  it.each([
+    ['nobody', []],
+    ['one employee twice', [
+      { toUserId: EMPLOYEE_A, additionalItems: [{ name: 'Tas' }] },
+      { toUserId: EMPLOYEE_A, additionalItems: [{ name: 'Tas' }] },
+    ]],
+    ['one asset for two employees', [
+      { toUserId: EMPLOYEE_A, items: [{ assetId: ASSET_ID }] },
+      { toUserId: EMPLOYEE_B, items: [{ assetId: ASSET_ID }] },
+    ]],
+    ['an employee with nothing to receive', [{ toUserId: EMPLOYEE_A }]],
+  ])('422s a request with %s', async (_label, recipients) => {
+    const res = await send(bulk(recipients));
+    expect(res.status).toBe(422);
+    expect(service.bulkCreateHandoverForms).not.toHaveBeenCalled();
+  });
+
+  it('403s without handover-forms:create, for the employee list too', async () => {
+    const readOnly = ['handover-forms:read'];
+    expect((await send(bulk([]), readOnly)).status).toBe(403);
+    const list = await request(buildApp(makeUser(readOnly))).get('/api/handover-forms/candidates');
+    expect(list.status).toBe(403);
+  });
+});
+
+describe('POST /api/handover-forms/issue', () => {
+  it('issues each letter once, and only with handover-forms:update', async () => {
+    (service.issueHandoverForms as MockFn).mockResolvedValue([]);
+    const send = (app: Express) =>
+      request(app).post('/api/handover-forms/issue').send({ ids: [FORM_ID, FORM_ID] });
+    expect((await send(buildApp(makeUser()))).status).toBe(200);
+    expect(service.issueHandoverForms).toHaveBeenCalledWith([FORM_ID], USER_ID);
+    expect((await send(buildApp(makeUser(['handover-forms:read'])))).status).toBe(403);
+  });
+});
+
+describe('POST /api/handover-forms/download', () => {
+  it('sends each form once and rejects an unknown format', async () => {
+    (service.downloadHandoverForms as MockFn).mockResolvedValue({
+      buffer: Buffer.from('PK'),
+      fileName: 'letters.zip',
+      contentType: 'application/zip',
+    });
+    const app = buildApp(makeUser());
+    const ok = await request(app)
+      .post('/api/handover-forms/download')
+      .send({ ids: [FORM_ID, FORM_ID], format: 'zip' });
+    expect(ok.status).toBe(200);
+    expect(service.downloadHandoverForms).toHaveBeenCalledWith([FORM_ID], 'zip');
+
+    const bad = await request(app)
+      .post('/api/handover-forms/download')
+      .send({ ids: [FORM_ID], format: 'docx' });
+    expect(bad.status).toBe(422);
+  });
+});
+
 // ── PDF ─────────────────────────────────────────────────────────────────────
 
 describe('GET /api/handover-forms/:id/pdf', () => {
-  it('streams the PDF with a slash-free filename', async () => {
+  it('streams the PDF under the employee name, whatever characters it has', async () => {
     mockPdf.mockResolvedValue({
       buffer: Buffer.from('%PDF-1.3 fake'),
-      formNumber: '001/BAST-IT/WDS/VIII/2026',
+      fileName: "Surat Pernyataan Inventaris - José d'Arc.pdf",
+      contentType: 'application/pdf',
     });
 
     const res = await request(buildApp(makeUser())).get(`/api/handover-forms/${FORM_ID}/pdf`);
 
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('application/pdf');
-    // Slashes in the letter number must not survive into the filename or
-    // download managers read them as directories.
-    expect(res.headers['content-disposition']).toContain('BAST-001-BAST-IT-WDS-VIII-2026.pdf');
-    expect(res.headers['content-disposition']).not.toContain('001/BAST');
+    expect(res.headers['content-disposition']).toBe(
+      'inline; filename="Surat Pernyataan Inventaris - Jos_ d\'Arc.pdf"; ' +
+        "filename*=UTF-8''Surat%20Pernyataan%20Inventaris%20-%20Jos%C3%A9%20d%27Arc.pdf",
+    );
   });
 
   it('409s a PDF request for a cancelled form', async () => {
@@ -475,7 +573,7 @@ describe('POST /api/handover-forms/:id/scan', () => {
 describe('GET /api/handover-forms', () => {
   it('returns a paginated envelope', async () => {
     mockList.mockResolvedValue({
-      data: [{ id: FORM_ID, formNumber: '001/BAST-IT/WDS/VIII/2026' }],
+      data: [{ id: FORM_ID, formNumber: '001/SPI/WNET/VIII/2026' }],
       total: 1,
     });
 

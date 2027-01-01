@@ -9,6 +9,7 @@ import { apiPost, LOGIN_URL } from "@/lib/api";
 import { useAuthStore, type AuthUser } from "@/stores/auth.store";
 import { landingPath } from "@/lib/systems";
 import PasswordInput from "@/components/shared/password-input";
+import { Input } from "@/components/ui/input";
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -73,12 +74,11 @@ export default function LoginPage() {
             >
               {"Email"}
             </label>
-            <input
+            <Input
               id="email"
               type="email"
               autoComplete="email"
               {...register("email")}
-              className="w-full rounded-md border px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
             {errors.email && (
               <p className="text-xs text-red-600">{errors.email.message}</p>

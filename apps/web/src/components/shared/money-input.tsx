@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { formatMoneyForInput, parseMoneyInput } from "@/lib/utils";
 import { getCurrency } from "@/lib/currencies";
+import { fieldClass } from "@/components/ui/field-styles";
 
 // Spec §2.2 — money input that formats on blur so the user can both
 // type freely (raw digits + decimal) and see a thousand-separated total
@@ -117,10 +118,10 @@ export default function MoneyInput({
           onChange(canonical);
         }}
         className={cn(
-          "w-full rounded-md border bg-background py-1.5 pr-3 text-sm outline-none focus:border-primary",
+          fieldClass,
+          "pr-3",
           showSymbol ? "pl-9" : "pl-3",
-          invalid && "border-red-500 focus:border-red-600",
-          disabled && "cursor-not-allowed opacity-60",
+          invalid && "border-destructive",
         )}
       />
     </div>

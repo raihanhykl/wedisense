@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { X } from "lucide-react";
 import { apiGetPaginated } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import MovementTimeline from "@/components/shared/movement-timeline";
 import type { AssetListItem, MovementListItem } from "@/types/admin";
 
@@ -57,15 +57,6 @@ export default function EmployeeHistoryDialog({ employee, onClose }: EmployeeHis
     };
   }, [id]);
 
-  useEffect(() => {
-    if (!id) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [id, onClose]);
-
   const loadMore = useCallback(async () => {
     if (!id) return;
     setLoading(true);
@@ -89,34 +80,15 @@ export default function EmployeeHistoryDialog({ employee, onClose }: EmployeeHis
   const firstLoad = loading && movements.length === 0;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="employee-history-title"
-    >
-      <div
-        className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-lg border bg-card shadow-lg"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-3 border-b px-6 py-4">
+    <Dialog open={!!employee} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-2xl flex-col p-0">
+        <div className="flex items-start gap-3 border-b px-6 py-4 pr-12">
           <div className="min-w-0">
-            <h2 id="employee-history-title" className="text-lg font-semibold">
-              {employee.name}
-            </h2>
+            <DialogTitle>{employee.name}</DialogTitle>
             <p className="text-xs text-muted-foreground">
               {[employee.employeeId, employee.jobPosition].filter(Boolean).join(" · ")}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
 
         <div className="flex-1 space-y-6 overflow-y-auto px-6 py-4">
@@ -166,7 +138,7 @@ export default function EmployeeHistoryDialog({ employee, onClose }: EmployeeHis
             </>
           )}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

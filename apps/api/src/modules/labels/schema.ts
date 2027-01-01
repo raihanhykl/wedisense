@@ -46,6 +46,11 @@ export const createPrintJobSchema = z.object({
   copiesPerAsset: z.number().int().positive().optional().default(1),
 });
 
+export const listPrintJobsQuerySchema = z.object({
+  page: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().positive().optional(),
+});
+
 export type CreateTemplateInput = z.infer<typeof createTemplateSchema>;
 export type UpdateTemplateInput = z.infer<typeof updateTemplateSchema>;
 export type CreatePrintJobInput = z.infer<typeof createPrintJobSchema>;

@@ -1,15 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import AssetLocationFields from "@/components/shared/asset-location-fields";
-import { apiGet, apiGetPaginated, apiPost } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import { apiGetPaginated, apiPost } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { HANDOVER_STATUS_LABELS, HANDOVER_TYPE_LABELS } from "@/lib/handover";
 import type { HandoverFormListItem } from "@/types/admin";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { SearchPicker } from "@/components/ui/search-picker";
+import AssetPicker from "@/components/shared/asset-picker";
+import UserPicker from "@/components/shared/user-picker";
+import { DatePicker } from "@/components/ui/date-picker";
 
 // ── Movement types ──────────────────────────────────────────────────
 const MOVEMENT_TYPES = [
@@ -29,17 +39,10 @@ const MOVEMENT_TYPES = [
 
 type MovementType = (typeof MOVEMENT_TYPES)[number];
 
-// ── Option types ────────────────────────────────────────────────────
-interface AssetOption {
-  id: string;
-  name: string;
-  assetNumber: string;
-}
-
-interface UserOption {
-  id: string;
-  name: string;
-}
+const MOVEMENT_TYPE_OPTIONS = MOVEMENT_TYPES.map((type) => ({
+  value: type,
+  label: type.replace(/_/g, " "),
+}));
 
 // ── Dynamic Zod schema ──────────────────────────────────────────────
 function buildSchema(movementType: MovementType) {
@@ -114,93 +117,25 @@ interface MovementFormValues {
   handoverFormId?: string;
 }
 
+// Every field starts as "" so an untouched one reports its own message
+// ("Asset is required") instead of a bare "Required". Fields the chosen type
+// does not use are dropped by its schema before the request is sent.
+const EMPTY_FIELDS: Omit<MovementFormValues, "movementType"> = {
+  notes: "",
+  assetId: "",
+  toUserId: "",
+  toLocationId: "",
+  expectedReturnDate: "",
+  swapWithAssetId: "",
+  userId: "",
+  handoverFormId: "",
+};
+
 // ── Props ───────────────────────────────────────────────────────────
 interface MovementFormDialogProps {
   open: boolean;
   onClose: () => void;
   onCreated: () => void;
-}
-
-// ── Searchable Select ───────────────────────────────────────────────
-function SearchableSelect({
-  label,
-  options,
-  value,
-  onChange,
-  displayFn,
-  error,
-}: {
-  label: string;
-  options: { id: string; display: string }[];
-  value: string;
-  onChange: (val: string) => void;
-  displayFn?: (opt: { id: string; display: string }) => string;
-  error?: string;
-}) {
-  const [query, setQuery] = useState("");
-  const [isOpen, setIsOpen] = useState(false);
-
-  const filtered = useMemo(() => {
-    if (!query.trim()) return options;
-    const q = query.toLowerCase();
-    return options.filter((o) => o.display.toLowerCase().includes(q));
-  }, [options, query]);
-
-  const selectedLabel = options.find((o) => o.id === value)?.display ?? "";
-
-  const getDisplay = displayFn ?? ((opt: { id: string; display: string }) => opt.display);
-
-  return (
-    <div className="relative">
-      <label className="mb-1 block text-sm font-medium">{label}</label>
-      <input
-        type="text"
-        className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-        placeholder={`Search ${label.toLowerCase()}...`}
-        value={isOpen ? query : selectedLabel}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          if (!isOpen) setIsOpen(true);
-        }}
-        onFocus={() => {
-          setIsOpen(true);
-          setQuery("");
-        }}
-        onBlur={() => {
-          // Delay to allow click on option
-          setTimeout(() => setIsOpen(false), 200);
-        }}
-      />
-      {isOpen && (
-        <div className="absolute z-50 mt-1 max-h-48 w-full overflow-y-auto rounded-md border bg-card shadow-md">
-          {filtered.length === 0 ? (
-            <div className="px-3 py-2 text-sm text-muted-foreground">
-              No results found
-            </div>
-          ) : (
-            filtered.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                className={cn(
-                  "block w-full px-3 py-2 text-left text-sm hover:bg-accent",
-                  opt.id === value && "bg-accent font-medium",
-                )}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  onChange(opt.id);
-                  setIsOpen(false);
-                }}
-              >
-                {getDisplay(opt)}
-              </button>
-            ))
-          )}
-        </div>
-      )}
-      {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
-    </div>
-  );
 }
 
 // ── Component ───────────────────────────────────────────────────────
@@ -209,9 +144,7 @@ export default function MovementFormDialog({
   onClose,
   onCreated,
 }: MovementFormDialogProps) {
-  const [assets, setAssets] = useState<AssetOption[]>([]);
-  const [users, setUsers] = useState<UserOption[]>([]);
-  const [handoverForms, setHandoverForms] = useState<HandoverFormListItem[]>([]);
+  const [handoverForm, setHandoverForm] = useState<HandoverFormListItem | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
 
@@ -224,59 +157,30 @@ export default function MovementFormDialog({
     handleSubmit,
     control,
     reset,
-    setValue,
     watch,
     formState: { errors },
   } = useForm<MovementFormValues>({
     resolver: zodResolver(schema as z.ZodType<MovementFormValues>),
-    defaultValues: {
-      movementType: "ASSIGNMENT",
-      notes: "",
-    },
+    defaultValues: { ...EMPTY_FIELDS, movementType: "ASSIGNMENT" },
   });
 
-  const fetchOptions = useCallback(async () => {
-    try {
-      const [assetData, userData] = await Promise.all([
-        apiGet<AssetOption[]>("/api/assets"),
-        // Unpaginated feed — the list endpoint would only return page 1.
-        apiGet<UserOption[]>("/api/users/options"),
-      ]);
-      setAssets(assetData);
-      setUsers(userData);
-    } catch {
-      // silently handle
-    }
-  }, []);
-
-  // Only issued and signed forms can back a movement — a draft has never been
-  // printed, and a cancelled one is void. Fetched separately from the options
-  // above so a handover-forms permission gap doesn't break the whole dialog.
-  const fetchHandoverForms = useCallback(async () => {
-    try {
-      const result = await apiGetPaginated<HandoverFormListItem[]>(
-        "/api/handover-forms",
-        { status: "ISSUED,SIGNED", limit: 50 },
-      );
-      setHandoverForms(result.data);
-    } catch {
-      setHandoverForms([]);
-    }
-  }, []);
-
+  // Start clean every time the dialog opens.
   useEffect(() => {
-    if (open) {
-      void fetchOptions();
-      void fetchHandoverForms();
-    }
-  }, [open, fetchOptions, fetchHandoverForms]);
+    if (!open) return;
+    setSelectedType("ASSIGNMENT");
+    setHandoverForm(null);
+    setSubmitError("");
+    reset({ ...EMPTY_FIELDS, movementType: "ASSIGNMENT" });
+  }, [open, reset]);
+
+  const assetId = watch("assetId");
+  const swapWithAssetId = watch("swapWithAssetId");
 
   const handleTypeChange = (type: MovementType) => {
     setSelectedType(type);
-    reset({
-      movementType: type,
-      notes: "",
-    });
+    setHandoverForm(null);
+    setSubmitError("");
+    reset({ ...EMPTY_FIELDS, movementType: type });
   };
 
   const onSubmit = async (data: MovementFormValues) => {
@@ -285,14 +189,11 @@ export default function MovementFormDialog({
     try {
       await apiPost("/api/movements", {
         ...data,
-        // The "— none —" option yields "", which fails the server's uuid
-        // check. Send null so the field reads as deliberately unset.
+        // "" fails the server's uuid check; null reads as deliberately unset.
         handoverFormId: data.handoverFormId ? data.handoverFormId : null,
       });
       onCreated();
       onClose();
-      reset({ movementType: "ASSIGNMENT", notes: "" });
-      setSelectedType("ASSIGNMENT");
     } catch (err: unknown) {
       setSubmitError(getApiErrorMessage(err, "Failed to create movement. Please try again."));
     } finally {
@@ -331,41 +232,10 @@ export default function MovementFormDialog({
     ] as MovementType[]
   ).includes(selectedType);
 
-  const watchedHandoverFormId = watch("handoverFormId");
-  const selectedHandoverForm = useMemo(
-    () => handoverForms.find((f) => f.id === watchedHandoverFormId) ?? null,
-    [handoverForms, watchedHandoverFormId],
-  );
-
-  const assetOptions = useMemo(
-    () =>
-      assets.map((a) => ({
-        id: a.id,
-        display: `${a.assetNumber} - ${a.name}`,
-      })),
-    [assets],
-  );
-
-  const userOptions = useMemo(
-    () => users.map((u) => ({ id: u.id, display: u.name })),
-    [users],
-  );
-
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div className="w-full max-w-lg rounded-lg border bg-card p-6 shadow-lg">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">New Movement</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            &times;
-          </button>
-        </div>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-lg space-y-4 p-6">
+        <DialogTitle>New Movement</DialogTitle>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           {/* Movement Type */}
@@ -373,100 +243,115 @@ export default function MovementFormDialog({
             <label className="mb-1 block text-sm font-medium">
               Movement Type
             </label>
-            <select
-              {...register("movementType")}
+            <SelectField
               value={selectedType}
-              onChange={(e) =>
-                handleTypeChange(e.target.value as MovementType)
-              }
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-            >
-              {MOVEMENT_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {type.replace(/_/g, " ")}
-                </option>
-              ))}
-            </select>
+              onValueChange={(val) => handleTypeChange(val as MovementType)}
+              options={MOVEMENT_TYPE_OPTIONS}
+              data-tour="movement-type-select"
+            />
           </div>
 
           {/* Asset (searchable) */}
           {needsAsset && (
-            <Controller
-              control={control}
-              name="assetId"
-              render={({ field }) => (
-                <SearchableSelect
-                  label="Asset"
-                  options={assetOptions}
-                  value={field.value ?? ""}
-                  onChange={(val) => {
-                    field.onChange(val);
-                    setValue("assetId", val);
-                  }}
-                  error={errors.assetId?.message}
-                />
+            <div>
+              <label className="mb-1 block text-sm font-medium">
+                Asset <span className="text-destructive">*</span>
+              </label>
+              <Controller
+                control={control}
+                name="assetId"
+                render={({ field }) => (
+                  <AssetPicker
+                    value={field.value ?? ""}
+                    onValueChange={field.onChange}
+                    invalid={!!errors.assetId}
+                    excludeIds={swapWithAssetId ? [swapWithAssetId] : []}
+                  />
+                )}
+              />
+              {errors.assetId?.message && (
+                <p className="mt-1 text-xs text-destructive">
+                  {errors.assetId.message}
+                </p>
               )}
-            />
+            </div>
           )}
 
           {/* Swap Asset (searchable) */}
           {needsSwapAsset && (
-            <Controller
-              control={control}
-              name="swapWithAssetId"
-              render={({ field }) => (
-                <SearchableSelect
-                  label="Swap With Asset"
-                  options={assetOptions}
-                  value={field.value ?? ""}
-                  onChange={(val) => {
-                    field.onChange(val);
-                    setValue("swapWithAssetId", val);
-                  }}
-                  error={errors.swapWithAssetId?.message}
-                />
+            <div>
+              <label className="mb-1 block text-sm font-medium">
+                Swap With Asset <span className="text-destructive">*</span>
+              </label>
+              <Controller
+                control={control}
+                name="swapWithAssetId"
+                render={({ field }) => (
+                  <AssetPicker
+                    value={field.value ?? ""}
+                    onValueChange={field.onChange}
+                    invalid={!!errors.swapWithAssetId}
+                    excludeIds={assetId ? [assetId] : []}
+                    aria-label="Swap with asset"
+                  />
+                )}
+              />
+              {errors.swapWithAssetId?.message && (
+                <p className="mt-1 text-xs text-destructive">
+                  {errors.swapWithAssetId.message}
+                </p>
               )}
-            />
+            </div>
           )}
 
           {/* To User */}
           {needsToUser && (
-            <Controller
-              control={control}
-              name="toUserId"
-              render={({ field }) => (
-                <SearchableSelect
-                  label="To User"
-                  options={userOptions}
-                  value={field.value ?? ""}
-                  onChange={(val) => {
-                    field.onChange(val);
-                    setValue("toUserId", val);
-                  }}
-                  error={errors.toUserId?.message}
-                />
+            <div>
+              <label className="mb-1 block text-sm font-medium">
+                To User <span className="text-destructive">*</span>
+              </label>
+              <Controller
+                control={control}
+                name="toUserId"
+                render={({ field }) => (
+                  <UserPicker
+                    value={field.value ?? ""}
+                    onValueChange={field.onChange}
+                    invalid={!!errors.toUserId}
+                  />
+                )}
+              />
+              {errors.toUserId?.message && (
+                <p className="mt-1 text-xs text-destructive">
+                  {errors.toUserId.message}
+                </p>
               )}
-            />
+            </div>
           )}
 
           {/* User (for resignation return) */}
           {needsUserId && (
-            <Controller
-              control={control}
-              name="userId"
-              render={({ field }) => (
-                <SearchableSelect
-                  label="User"
-                  options={userOptions}
-                  value={field.value ?? ""}
-                  onChange={(val) => {
-                    field.onChange(val);
-                    setValue("userId", val);
-                  }}
-                  error={errors.userId?.message}
-                />
+            <div>
+              <label className="mb-1 block text-sm font-medium">
+                User <span className="text-destructive">*</span>
+              </label>
+              <Controller
+                control={control}
+                name="userId"
+                render={({ field }) => (
+                  <UserPicker
+                    value={field.value ?? ""}
+                    onValueChange={field.onChange}
+                    invalid={!!errors.userId}
+                  />
+                )}
+              />
+              {errors.userId?.message && (
+                <p className="mt-1 text-xs text-destructive">
+                  {errors.userId.message}
+                </p>
               )}
-            />
+            </div>
           )}
 
           {/* To Location */}
@@ -491,10 +376,16 @@ export default function MovementFormDialog({
               <label className="mb-1 block text-sm font-medium">
                 Expected Return Date
               </label>
-              <input
-                type="date"
-                {...register("expectedReturnDate")}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+              <Controller
+                control={control}
+                name="expectedReturnDate"
+                render={({ field }) => (
+                  <DatePicker
+                    value={field.value ?? ""}
+                    onValueChange={field.onChange}
+                    invalid={!!errors.expectedReturnDate}
+                  />
+                )}
               />
               {errors.expectedReturnDate?.message && (
                 <p className="mt-1 text-xs text-destructive">
@@ -510,38 +401,51 @@ export default function MovementFormDialog({
               <label className="mb-1 block text-sm font-medium">
                 Handover form (optional)
               </label>
-              {handoverForms.length === 0 ? (
-                <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
-                  No issued handover forms available. Create one under Handover
-                  Forms, download its PDF, and it will appear here.
-                </p>
-              ) : (
-                <>
-                  <select
-                    {...register("handoverFormId")}
-                    className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-                  >
-                    <option value="">— none —</option>
-                    {handoverForms.map((form) => (
-                      <option key={form.id} value={form.id}>
-                        {form.formNumber} · {HANDOVER_TYPE_LABELS[form.handoverType]} ·{" "}
-                        {form._count.items} asset(s) ·{" "}
-                        {HANDOVER_STATUS_LABELS[form.status]}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    The asset you are moving must be listed on the form, or the
-                    submission is rejected.
-                    {selectedHandoverForm && !selectedHandoverForm.scanFileName && (
-                      <span className="mt-1 block text-amber-700">
-                        This form has no signed scan yet — upload it on the form&apos;s
-                        page so the movement has its evidence attached.
-                      </span>
+              <Controller
+                control={control}
+                name="handoverFormId"
+                render={({ field }) => (
+                  // Only issued and signed forms can back a movement: a draft
+                  // has never been printed and a cancelled one is void.
+                  <SearchPicker<HandoverFormListItem>
+                    valueText={handoverForm?.formNumber ?? null}
+                    placeholder="No handover form"
+                    searchPlaceholder="Form number, employee or asset number"
+                    ariaLabel="Handover form"
+                    queryKey={["movement-handover-forms"]}
+                    fetchItems={async (search) => {
+                      const res = await apiGetPaginated<HandoverFormListItem[]>(
+                        "/api/handover-forms",
+                        { status: "ISSUED,SIGNED", search: search || undefined, limit: 20 },
+                      );
+                      return res.data;
+                    }}
+                    renderItem={(form) => (
+                      <>
+                        <span className="font-medium">{form.formNumber}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {[form.fromUser?.name, form.toUser?.name].filter(Boolean).join(" → ")}
+                          {` · ${HANDOVER_TYPE_LABELS[form.handoverType]} · ${form._count.items} asset(s) · ${HANDOVER_STATUS_LABELS[form.status]}`}
+                        </span>
+                      </>
                     )}
-                  </p>
-                </>
-              )}
+                    onSelect={(form) => {
+                      setHandoverForm(form);
+                      field.onChange(form?.id ?? "");
+                    }}
+                  />
+                )}
+              />
+              <p className="mt-1 text-xs text-muted-foreground">
+                Only issued or signed forms are listed. The asset you are moving
+                must be on the form, or the submission is rejected.
+                {handoverForm && !handoverForm.scanFileName && (
+                  <span className="mt-1 block text-amber-700">
+                    This form has no signed scan yet — upload it on the form&apos;s
+                    page so the movement has its evidence attached.
+                  </span>
+                )}
+              </p>
             </div>
           )}
 
@@ -550,10 +454,9 @@ export default function MovementFormDialog({
             <label className="mb-1 block text-sm font-medium">
               Notes{notesRequired && " (required)"}
             </label>
-            <textarea
+            <Textarea
               {...register("notes")}
               rows={3}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               placeholder={
                 notesRequired
                   ? "Provide reason for disposal..."
@@ -589,7 +492,7 @@ export default function MovementFormDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

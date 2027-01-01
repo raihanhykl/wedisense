@@ -32,23 +32,9 @@ export const updateCompanySettingSchema = z.object({
     .or(z.literal(''))
     .transform((v) => (v === undefined || v === '' ? null : v)),
   website: nullableTrimmed(200),
-  // Uppercased because they land verbatim in the document number
-  // (".../BAST-IT/WDS/...") where mixed case would look like a typo.
-  // Restricted to A-Z/0-9 so a stray slash can't corrupt the number's shape.
-  documentCode: z
-    .string()
-    .trim()
-    .min(1)
-    .max(10)
-    .regex(/^[A-Za-z0-9]+$/, 'Document code must be letters and digits only')
-    .transform((v) => v.toUpperCase()),
-  divisionCode: z
-    .string()
-    .trim()
-    .min(1)
-    .max(10)
-    .regex(/^[A-Za-z0-9]+$/, 'Division code must be letters and digits only')
-    .transform((v) => v.toUpperCase()),
+  legalName: nullableTrimmed(200),
+  handedOverByUserId: z.string().uuid().nullable().optional(),
+  acknowledgedByUserId: z.string().uuid().nullable().optional(),
 });
 
 export type UpdateCompanySettingInput = z.infer<typeof updateCompanySettingSchema>;

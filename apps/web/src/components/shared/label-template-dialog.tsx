@@ -8,6 +8,14 @@ import { apiPost, apiPut } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { cn } from "@/lib/utils";
 import type { LabelTemplateItem } from "@/types/admin";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input, Textarea } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { Checkbox } from "@/components/ui/checkbox";
 
 // ── Constants ──────────────────────────────────────────────────────
 const FIELD_TYPES = [
@@ -27,6 +35,16 @@ const FIELD_KEY_OPTIONS = [
   "purchase_date",
   "warranty_end_date",
 ] as const;
+
+const FIELD_TYPE_OPTIONS = FIELD_TYPES.map((ft) => ({
+  value: ft,
+  label: ft.replace(/_/g, " "),
+}));
+
+const FIELD_KEY_SELECT_OPTIONS = FIELD_KEY_OPTIONS.map((fk) => ({
+  value: fk,
+  label: fk.replace(/_/g, " "),
+}));
 
 // ── Zod schema ─────────────────────────────────────────────────────
 const optionalNumber = z.preprocess(
@@ -182,32 +200,20 @@ export default function LabelTemplateDialog({
     });
   };
 
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg border bg-card p-6 shadow-lg">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">
-            {isEdit ? "Edit Template" : "New Label Template"}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            &times;
-          </button>
-        </div>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-2xl space-y-4 p-6">
+        <DialogTitle>
+          {isEdit ? "Edit Template" : "New Label Template"}
+        </DialogTitle>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           {/* Name */}
           <div>
             <label className="mb-1 block text-sm font-medium">Name</label>
-            <input
+            <Input
               type="text"
               {...register("name")}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               placeholder="e.g. Standard Asset Label"
             />
             {errors.name?.message && (
@@ -222,10 +228,9 @@ export default function LabelTemplateDialog({
             <label className="mb-1 block text-sm font-medium">
               Description
             </label>
-            <textarea
+            <Textarea
               {...register("description")}
               rows={2}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               placeholder="Optional description..."
             />
           </div>
@@ -236,10 +241,9 @@ export default function LabelTemplateDialog({
               <label className="mb-1 block text-sm font-medium">
                 Paper Width (mm)
               </label>
-              <input
+              <Input
                 type="number"
                 {...register("paperWidthMm")}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
               {errors.paperWidthMm?.message && (
                 <p className="mt-1 text-xs text-destructive">
@@ -251,10 +255,9 @@ export default function LabelTemplateDialog({
               <label className="mb-1 block text-sm font-medium">
                 Paper Height (mm)
               </label>
-              <input
+              <Input
                 type="number"
                 {...register("paperHeightMm")}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
               {errors.paperHeightMm?.message && (
                 <p className="mt-1 text-xs text-destructive">
@@ -339,16 +342,18 @@ export default function LabelTemplateDialog({
                         <label className="mb-1 block text-xs text-muted-foreground">
                           Type
                         </label>
-                        <select
-                          {...register(`fields.${index}.type`)}
-                          className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
-                        >
-                          {FIELD_TYPES.map((ft) => (
-                            <option key={ft} value={ft}>
-                              {ft.replace(/_/g, " ")}
-                            </option>
-                          ))}
-                        </select>
+                        <Controller
+                          control={control}
+                          name={`fields.${index}.type`}
+                          render={({ field: f }) => (
+                            <SelectField
+                              value={f.value}
+                              onValueChange={f.onChange}
+                              options={FIELD_TYPE_OPTIONS}
+                              className="text-sm"
+                            />
+                          )}
+                        />
                       </div>
 
                       {/* Field Key (only for 'field' type) */}
@@ -357,17 +362,19 @@ export default function LabelTemplateDialog({
                           <label className="mb-1 block text-xs text-muted-foreground">
                             Field Key
                           </label>
-                          <select
-                            {...register(`fields.${index}.field_key`)}
-                            className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
-                          >
-                            <option value="">Select field...</option>
-                            {FIELD_KEY_OPTIONS.map((fk) => (
-                              <option key={fk} value={fk}>
-                                {fk.replace(/_/g, " ")}
-                              </option>
-                            ))}
-                          </select>
+                          <Controller
+                            control={control}
+                            name={`fields.${index}.field_key`}
+                            render={({ field: f }) => (
+                              <SelectField
+                                value={f.value ?? ""}
+                                onValueChange={f.onChange}
+                                options={FIELD_KEY_SELECT_OPTIONS}
+                                placeholder="Select field..."
+                                className="text-sm"
+                              />
+                            )}
+                          />
                         </div>
                       )}
 
@@ -376,11 +383,11 @@ export default function LabelTemplateDialog({
                         <label className="mb-1 block text-xs text-muted-foreground">
                           Label
                         </label>
-                        <input
+                        <Input
                           type="text"
                           {...register(`fields.${index}.label`)}
-                          className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
                           placeholder="Optional label"
+                          className="text-sm"
                         />
                       </div>
 
@@ -389,10 +396,10 @@ export default function LabelTemplateDialog({
                         <label className="mb-1 block text-xs text-muted-foreground">
                           X
                         </label>
-                        <input
+                        <Input
                           type="number"
                           {...register(`fields.${index}.x`)}
-                          className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+                          className="text-sm"
                         />
                         {errors.fields?.[index]?.x?.message && (
                           <p className="mt-0.5 text-xs text-destructive">
@@ -406,10 +413,10 @@ export default function LabelTemplateDialog({
                         <label className="mb-1 block text-xs text-muted-foreground">
                           Y
                         </label>
-                        <input
+                        <Input
                           type="number"
                           {...register(`fields.${index}.y`)}
-                          className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+                          className="text-sm"
                         />
                         {errors.fields?.[index]?.y?.message && (
                           <p className="mt-0.5 text-xs text-destructive">
@@ -423,11 +430,11 @@ export default function LabelTemplateDialog({
                         <label className="mb-1 block text-xs text-muted-foreground">
                           Width
                         </label>
-                        <input
+                        <Input
                           type="number"
                           {...register(`fields.${index}.width`)}
-                          className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
                           placeholder="Auto"
+                          className="text-sm"
                         />
                       </div>
 
@@ -436,21 +443,28 @@ export default function LabelTemplateDialog({
                         <label className="mb-1 block text-xs text-muted-foreground">
                           Font Size
                         </label>
-                        <input
+                        <Input
                           type="number"
                           {...register(`fields.${index}.font_size`)}
-                          className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
                           placeholder="Default"
+                          className="text-sm"
                         />
                       </div>
 
                       {/* Bold */}
                       <div className="flex items-end pb-1">
                         <label className="flex items-center gap-2 text-sm">
-                          <input
-                            type="checkbox"
-                            {...register(`fields.${index}.bold`)}
-                            className="rounded border"
+                          <Controller
+                            control={control}
+                            name={`fields.${index}.bold`}
+                            render={({ field: f }) => (
+                              <Checkbox
+                                checked={f.value ?? false}
+                                onCheckedChange={(checked) =>
+                                  f.onChange(checked === true)
+                                }
+                              />
+                            )}
                           />
                           Bold
                         </label>
@@ -462,11 +476,11 @@ export default function LabelTemplateDialog({
                           <label className="mb-1 block text-xs text-muted-foreground">
                             Custom Value
                           </label>
-                          <input
+                          <Input
                             type="text"
                             {...register(`fields.${index}.custom_value`)}
-                            className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
                             placeholder="Static text to display"
+                            className="text-sm"
                           />
                         </div>
                       )}
@@ -505,7 +519,7 @@ export default function LabelTemplateDialog({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

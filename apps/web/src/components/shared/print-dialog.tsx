@@ -1,12 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { apiGet, apiPost } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import type { LabelTemplateItem, PrintJobItem } from "@/types/admin";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 
 // ── Zod schema ─────────────────────────────────────────────────────
 const printSchema = z.object({
@@ -38,6 +45,7 @@ export default function PrintDialog({
     register,
     handleSubmit,
     reset,
+    control,
     formState: { errors },
   } = useForm<PrintFormValues>({
     resolver: zodResolver(printSchema),
@@ -86,24 +94,18 @@ export default function PrintDialog({
     }
   };
 
-  if (!open) return null;
+  const templateOptions = templates.map((t) => ({
+    value: t.id,
+    label: t.name + (t.isDefault ? " (Default)" : ""),
+  }));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-lg border bg-card p-6 shadow-lg">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Print Labels</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            &times;
-          </button>
-        </div>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-md space-y-4 p-6">
+        <DialogTitle>Print Labels</DialogTitle>
 
         {/* Selected count */}
-        <p className="mb-4 text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           {assetIds.length} asset{assetIds.length !== 1 ? "s" : ""} selected
         </p>
 
@@ -142,18 +144,19 @@ export default function PrintDialog({
               <label className="mb-1 block text-sm font-medium">
                 Template
               </label>
-              <select
-                {...register("templateId")}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-              >
-                <option value="">Select template...</option>
-                {templates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                    {t.isDefault ? " (Default)" : ""}
-                  </option>
-                ))}
-              </select>
+              <Controller
+                control={control}
+                name="templateId"
+                render={({ field }) => (
+                  <SelectField
+                    value={field.value}
+                    onValueChange={field.onChange}
+                    options={templateOptions}
+                    placeholder="Select template..."
+                    invalid={!!errors.templateId}
+                  />
+                )}
+              />
               {errors.templateId?.message && (
                 <p className="mt-1 text-xs text-destructive">
                   {errors.templateId.message}
@@ -166,11 +169,10 @@ export default function PrintDialog({
               <label className="mb-1 block text-sm font-medium">
                 Copies per Asset
               </label>
-              <input
+              <Input
                 type="number"
                 min={1}
                 {...register("copiesPerAsset")}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
               />
               {errors.copiesPerAsset?.message && (
                 <p className="mt-1 text-xs text-destructive">
@@ -202,7 +204,7 @@ export default function PrintDialog({
             </div>
           </form>
         )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

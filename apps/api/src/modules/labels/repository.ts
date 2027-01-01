@@ -60,6 +60,20 @@ const printJobInclude = {
   createdBy: { select: { id: true, name: true, email: true } },
 } as const;
 
+export function findManyPrintJobs(skip: number, take: number) {
+  return prisma.printJob.findMany({
+    // `id` breaks ties so a job can't repeat or vanish between pages.
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    include: printJobInclude,
+    skip,
+    take,
+  });
+}
+
+export function countPrintJobs() {
+  return prisma.printJob.count();
+}
+
 export function findPrintJobById(id: string) {
   return prisma.printJob.findUnique({
     where: { id },

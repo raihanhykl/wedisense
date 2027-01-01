@@ -8,6 +8,8 @@ import { getApiErrorMessage } from "@/lib/error";
 import { cn } from "@/lib/utils";
 import { usePermission } from "@/hooks/use-permission";
 import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import UserFormDialog from "@/components/shared/user-form-dialog";
 import BulkEmployeeDialog from "@/components/shared/bulk-employee-dialog";
 import ResetPasswordDialog from "@/components/shared/reset-password-dialog";
@@ -114,9 +116,13 @@ function UsersContent() {
   };
 
   const handleDelete = async (user: UserListItem) => {
-    if (!confirm(`Delete ${user.name}? Their asset history is kept, but they can no longer be assigned assets.`)) {
-      return;
-    }
+    const ok = await confirmDialog({
+      title: "Delete employee",
+      description: `Delete ${user.name}? Their asset history is kept, but they can no longer be assigned assets.`,
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/api/users/${user.id}`);
       toast.success(`Deleted ${user.name}`);
@@ -164,12 +170,11 @@ function UsersContent() {
 
       {/* Search + account filter */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <input
-          type="text"
+        <Input
           placeholder="Search by name, email, employee ID or job position..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="w-full max-w-sm rounded-md border bg-background px-3 py-2 text-sm"
+          className="w-full max-w-sm"
           data-tour="user-search"
         />
         <div className="inline-flex rounded-md border p-0.5" role="tablist">

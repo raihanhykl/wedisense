@@ -4,6 +4,7 @@ import { forwardRef, useState } from "react";
 import type { InputHTMLAttributes } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
 
 // Shared password input with show/hide toggle. Drop-in replacement for
 // any <input type="password" />. The toggle button:
@@ -33,15 +34,13 @@ const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
     const [show, setShow] = useState(false);
     return (
       <div className="relative">
-        <input
+        <Input
           ref={ref}
           type={show ? "text" : "password"}
           className={cn(
-            // Default field styling matches the app's existing inputs;
-            // the right padding makes room for the toggle button so the
-            // cursor never collides with the icon.
-            "w-full rounded-md border bg-background px-3 py-1.5 pr-9 text-sm outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50",
-            invalid && "border-red-500 focus:border-red-600",
+            // pr-9 makes room for the toggle button on the right.
+            "pr-9",
+            invalid && "border-destructive",
             className,
           )}
           {...rest}

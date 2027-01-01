@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ChevronDown, ChevronRight } from "lucide-react";
+import { toast } from "sonner";
 import { apiGet, apiDelete } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { usePermission } from "@/hooks/use-permission";
 import { cn } from "@/lib/utils";
 import CategoryFormDialog from "@/components/shared/category-form-dialog";
@@ -64,7 +66,7 @@ export default function AssetCategoriesPage() {
 
   const handleDelete = async (category: AssetCategoryDetail) => {
     if (category._count.products > 0) {
-      window.alert(
+      toast.error(
         `Cannot delete "${category.name}" — ${category._count.products} product(s) still reference it. Reassign them first.`,
       );
       return;
@@ -72,23 +74,24 @@ export default function AssetCategoriesPage() {
     // Mirror the backend CATEGORY_HAS_CHILDREN guard so the user gets a
     // clear message instead of a 409 round-trip.
     if (categories.some((c) => c.parentId === category.id)) {
-      window.alert(
+      toast.error(
         `Cannot delete "${category.name}" — it still has sub-categories. Delete or move them first.`,
       );
       return;
     }
-    if (
-      !window.confirm(
-        `Delete category "${category.name}"? This soft-deletes the record — assets and asset numbers keep their existing codes.`,
-      )
-    ) {
-      return;
-    }
+    const ok = await confirmDialog({
+      title: `Delete category "${category.name}"?`,
+      description:
+        "This soft-deletes the record — assets and asset numbers keep their existing codes.",
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
     try {
       await apiDelete(`/api/asset-categories/${category.id}`);
       await fetchCategories();
     } catch (err) {
-      window.alert(getApiErrorMessage(err, "Delete failed"));
+      toast.error(getApiErrorMessage(err, "Delete failed"));
     }
   };
 

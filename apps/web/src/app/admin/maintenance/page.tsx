@@ -11,6 +11,8 @@ import type {
 } from "@/types/admin";
 import MaintenanceScheduleDialog from "@/components/shared/maintenance-schedule-dialog";
 import MaintenanceLogDialog from "@/components/shared/maintenance-log-dialog";
+import { Input } from "@/components/ui/input";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 // ── Badge helpers ───────────────────────────────────────────────────
 const FREQUENCY_COLORS: Record<string, string> = {
@@ -165,7 +167,12 @@ export default function MaintenancePage() {
 
   // ── Handlers ────────────────────────────────────────────────────
   const handleDeleteSchedule = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this schedule?")) return;
+    if (!(await confirmDialog({
+      title: "Delete schedule",
+      description: "Are you sure you want to delete this schedule?",
+      confirmLabel: "Delete",
+      destructive: true,
+    }))) return;
     try {
       await apiDelete(`/api/maintenance/schedules/${id}`);
       void fetchSchedules();
@@ -234,12 +241,12 @@ export default function MaintenancePage() {
         <>
           {/* Toolbar */}
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            <input
+            <Input
               type="text"
               placeholder="Search schedules..."
               value={schedulesSearch}
               onChange={(e) => handleSchedulesSearchChange(e.target.value)}
-              className="w-full max-w-xs rounded-md border bg-background px-3 py-2 text-sm"
+              className="max-w-xs"
             />
             {canManage && (
               <button
@@ -423,12 +430,12 @@ export default function MaintenancePage() {
         <>
           {/* Toolbar */}
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            <input
+            <Input
               type="text"
               placeholder="Search logs..."
               value={logsSearch}
               onChange={(e) => handleLogsSearchChange(e.target.value)}
-              className="w-full max-w-xs rounded-md border bg-background px-3 py-2 text-sm"
+              className="max-w-xs"
             />
             {canManage && (
               <button

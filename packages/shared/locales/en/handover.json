@@ -1,49 +1,60 @@
 {
   "document": {
-    "title": "ASSET HANDOVER RECORD",
+    "title": {
+      "RECEIVE": "COMPANY INVENTORY STATEMENT & HANDOVER LETTER",
+      "RETURN": "COMPANY INVENTORY RETURN LETTER"
+    },
+    "fileName": "Inventory Statement Letter - {name}",
     "numberLabel": "Number",
-    "openingParagraph": "On {day}, {date}, an asset handover was carried out with the following details:",
-    "firstParty": "FIRST PARTY (Handing Over)",
-    "secondParty": "SECOND PARTY (Receiving)",
-    "companyParty": "Company",
+    "opening": "The undersigned:",
     "fields": {
-      "name": "Name",
+      "name": "Full Name",
       "employeeId": "Employee ID",
-      "location": "Location",
-      "purpose": "Purpose",
-      "notes": "Notes"
+      "department": "Department/Division"
+    },
+    "statement": {
+      "COMPANY_TO_EMPLOYEE": "Hereby declares having received inventory owned by **{company}** to support day-to-day duties and work (including permission to take it home during active employment), with the following details:",
+      "EMPLOYEE_TO_EMPLOYEE": "Hereby declares having received inventory owned by **{company}**, previously used by **{previousHolder}**, to support day-to-day duties and work (including permission to take it home during active employment), with the following details:",
+      "EMPLOYEE_TO_COMPANY": "Hereby declares having returned inventory owned by **{company}** in the stated condition, with the following details:"
     },
     "table": {
       "no": "No",
+      "itemType": "Item Type",
+      "specification": "Brand / Type / Specification",
       "assetNumber": "Asset Number",
-      "assetName": "Asset Name",
-      "serialNumber": "Serial Number",
-      "condition": "Condition",
-      "itemNotes": "Remarks"
+      "serialNumber": "Serial Number\n(S/N)",
+      "condition": "Condition & Completeness"
     },
     "condition": {
       "NEW": "New",
-      "GOOD": "Good",
+      "GOOD": "Good / Normal",
       "FAIR": "Fair",
       "POOR": "Poor",
       "DAMAGED": "Damaged"
     },
-    "closingParagraph": {
-      "COMPANY_TO_EMPLOYEE": "By signing this record, the SECOND PARTY confirms receipt of the assets listed above in the stated condition, and accepts responsibility for their use and upkeep for as long as they are held.",
-      "EMPLOYEE_TO_EMPLOYEE": "By signing this record, the FIRST PARTY confirms handing over and the SECOND PARTY confirms receipt of the assets listed above in the stated condition. Responsibility for the assets transfers to the SECOND PARTY as of the date of this record.",
-      "EMPLOYEE_TO_COMPANY": "By signing this record, the FIRST PARTY confirms returning the assets listed above to the company in the stated condition, and is released from responsibility for them."
+    "termsIntro": "With regard to the receipt of this inventory, I declare and agree to the following:",
+    "terms": [
+      "The inventory is the lawful property of {company} and is used solely for work and company operations.",
+      "I am fully responsible for keeping, maintaining, and properly using the inventory, both at the office and when it is taken home.",
+      "I may not transfer, lend, rent out, pawn, or use the inventory for the benefit of any third party without written permission from the company.",
+      "In case of damage caused by negligence, or loss of the inventory, I must immediately report it to the HR/GA team or my direct supervisor and accept responsibility under the applicable company policy.",
+      "I must return all inventory complete and in good condition to the company no later than my last working day (resignation/end of contract), or at any time when requested by the company."
+    ],
+    "closing": {
+      "RECEIVE": "I make this statement truthfully and in full awareness, to be used as appropriate.",
+      "RETURN": "Once this letter is signed by all parties, I am released from responsibility for this inventory. I make this statement truthfully and in full awareness, to be used as appropriate."
     },
+    "place": "Jakarta",
     "signatures": {
-      "handedOverBy": "Handed Over By",
-      "receivedBy": "Received By",
-      "itOfficer": "IT Officer",
-      "acknowledgedBy": "Acknowledged By"
+      "handedOverBy": "Handed Over By,",
+      "receivedBy": "Received By,",
+      "acknowledgedBy": "Acknowledged By,",
+      "employee": "Employee",
+      "stampDuty": "(Rp10,000 stamp duty)"
     },
     "footer": {
-      "page": "Page {current} of {total}",
-      "scanHint": "Scan to open asset record"
+      "page": "Page {current} of {total}"
     },
-    "days": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
     "months": [
       "January",
       "February",

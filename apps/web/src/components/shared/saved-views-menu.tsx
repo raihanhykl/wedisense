@@ -1,12 +1,21 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { ChevronDown, Save, Star, Pencil, Trash2, Check } from "lucide-react";
-import { useOutsideClick } from "@/hooks/use-outside-click";
+import { toast } from "sonner";
 import { useSavedViews } from "@/hooks/use-saved-views";
 import { cn } from "@/lib/utils";
 import { getApiErrorMessage } from "@/lib/error";
 import type { SavedView } from "@/types/admin";
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 interface SavedViewsMenuProps {
   /** Resource key — e.g. "assets" — passed to the hook and on save. */
@@ -30,10 +39,7 @@ export default function SavedViewsMenu({
   onClear,
 }: SavedViewsMenuProps) {
   const { views, isLoading, create, update, remove } = useSavedViews(resource);
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  useOutsideClick(containerRef, () => setOpen(false), open);
-
+  const [popoverOpen, setPopoverOpen] = useState(false);
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
 
@@ -48,9 +54,9 @@ export default function SavedViewsMenu({
         isDefault: asDefault,
       });
       setSaveDialogOpen(false);
-      setOpen(false);
+      setPopoverOpen(false);
     } catch (err) {
-      window.alert(getApiErrorMessage(err, "Failed to save view"));
+      toast.error(getApiErrorMessage(err, "Failed to save view"));
     }
   };
 
@@ -59,7 +65,7 @@ export default function SavedViewsMenu({
       await update.mutateAsync({ id, name });
       setRenamingId(null);
     } catch (err) {
-      window.alert(getApiErrorMessage(err, "Failed to rename view"));
+      toast.error(getApiErrorMessage(err, "Failed to rename view"));
     }
   };
 
@@ -67,40 +73,46 @@ export default function SavedViewsMenu({
     try {
       await update.mutateAsync({ id, isDefault: true });
     } catch (err) {
-      window.alert(getApiErrorMessage(err, "Failed to set default"));
+      toast.error(getApiErrorMessage(err, "Failed to set default"));
     }
   };
 
   const handleDelete = async (view: SavedView) => {
-    if (!window.confirm(`Delete view "${view.name}"?`)) return;
+    const ok = await confirmDialog({
+      title: `Delete view "${view.name}"?`,
+      description: "This cannot be undone.",
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
     try {
       await remove.mutateAsync(view.id);
     } catch (err) {
-      window.alert(getApiErrorMessage(err, "Failed to delete view"));
+      toast.error(getApiErrorMessage(err, "Failed to delete view"));
     }
   };
 
   return (
-    <div ref={containerRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm font-medium hover:bg-accent"
-        data-tour="saved-views-menu"
-      >
-        <span className="text-muted-foreground">View:</span>
-        <span>{activeView?.name ?? "Default"}</span>
-        <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
-      </button>
-
-      {open && (
-        <div className="absolute left-0 z-40 mt-1 w-72 rounded-md border bg-card shadow-lg">
+    <>
+      <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="inline-flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm font-medium hover:bg-accent"
+            data-tour="saved-views-menu"
+          >
+            <span className="text-muted-foreground">View:</span>
+            <span>{activeView?.name ?? "Default"}</span>
+            <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-72 p-0">
           {/* Save current as view */}
           <button
             type="button"
             onClick={() => {
               setSaveDialogOpen(true);
-              setOpen(false);
+              setPopoverOpen(false);
             }}
             className="flex w-full items-center gap-2 border-b px-3 py-2 text-sm font-medium hover:bg-accent"
           >
@@ -113,7 +125,7 @@ export default function SavedViewsMenu({
             type="button"
             onClick={() => {
               onClear?.();
-              setOpen(false);
+              setPopoverOpen(false);
             }}
             className={cn(
               "flex w-full items-center gap-2 border-b px-3 py-2 text-sm hover:bg-accent",
@@ -167,7 +179,7 @@ export default function SavedViewsMenu({
 
                   {/* Name — click to apply, double-click to rename */}
                   {renamingId === v.id ? (
-                    <input
+                    <Input
                       autoFocus
                       defaultValue={v.name}
                       onBlur={(e) => void handleRename(v.id, e.target.value)}
@@ -175,14 +187,14 @@ export default function SavedViewsMenu({
                         if (e.key === "Enter") (e.target as HTMLInputElement).blur();
                         if (e.key === "Escape") setRenamingId(null);
                       }}
-                      className="min-w-0 flex-1 rounded border bg-background px-1 py-0.5 text-xs"
+                      className="min-w-0 flex-1 px-1 py-0.5 text-xs"
                     />
                   ) : (
                     <button
                       type="button"
                       onClick={() => {
                         onApply(v);
-                        setOpen(false);
+                        setPopoverOpen(false);
                       }}
                       className="min-w-0 flex-1 truncate text-left"
                     >
@@ -193,7 +205,7 @@ export default function SavedViewsMenu({
                   {v.id === activeViewId && <Check className="h-3.5 w-3.5 text-primary" />}
 
                   {/* Hover actions */}
-                  <span className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                  <span className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
                     <button
                       type="button"
                       onClick={(e) => {
@@ -221,32 +233,35 @@ export default function SavedViewsMenu({
               ))}
             </ul>
           )}
-        </div>
-      )}
+        </PopoverContent>
+      </Popover>
 
-      {saveDialogOpen && (
-        <SaveViewDialog
-          existingNames={views.map((v) => v.name.toLowerCase())}
-          onCancel={() => setSaveDialogOpen(false)}
-          onSave={(name, asDefault) => void handleSaveAs(name, asDefault)}
-        />
-      )}
-    </div>
+      <Dialog open={saveDialogOpen} onOpenChange={(o) => !o && setSaveDialogOpen(false)}>
+        <DialogContent className="max-w-sm space-y-4 p-6">
+          <DialogTitle>Save current view</DialogTitle>
+          <SaveViewDialogBody
+            existingNames={views.map((v) => v.name.toLowerCase())}
+            onCancel={() => setSaveDialogOpen(false)}
+            onSave={(name, asDefault) => void handleSaveAs(name, asDefault)}
+          />
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
-// ── Save dialog ──────────────────────────────────────────────────────
-// Tiny modal: name + optional "set as default" checkbox. We block save on
-// duplicate names (case-insensitive) so the user doesn't end up with
-// "Laptop" and "laptop" side by side.
+// ── Save dialog body ─────────────────────────────────────────────────
+// Name + optional "set as default" checkbox. We block save on duplicate
+// names (case-insensitive) so the user doesn't end up with "Laptop" and
+// "laptop" side by side.
 
-interface SaveViewDialogProps {
+interface SaveViewDialogBodyProps {
   existingNames: string[];
   onCancel: () => void;
   onSave: (name: string, asDefault: boolean) => void;
 }
 
-function SaveViewDialog({ existingNames, onCancel, onSave }: SaveViewDialogProps) {
+function SaveViewDialogBody({ existingNames, onCancel, onSave }: SaveViewDialogBodyProps) {
   const [name, setName] = useState("");
   const [asDefault, setAsDefault] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -265,59 +280,48 @@ function SaveViewDialog({ existingNames, onCancel, onSave }: SaveViewDialogProps
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="save-view-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-    >
-      <div className="w-full max-w-sm rounded-lg border bg-card p-5 shadow-lg">
-        <h2 id="save-view-title" className="mb-3 text-base font-semibold">
-          Save current view
-        </h2>
-        <label className="mb-1 block text-sm font-medium" htmlFor="sv-name">
-          Name
-        </label>
-        <input
-          id="sv-name"
-          autoFocus
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value);
-            setError(null);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") submit();
-          }}
-          placeholder="e.g. Laptops di Pondok Indah"
-          className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
+    <div>
+      <label className="mb-1 block text-sm font-medium" htmlFor="sv-name">
+        Name
+      </label>
+      <Input
+        id="sv-name"
+        autoFocus
+        value={name}
+        onChange={(e) => {
+          setName(e.target.value);
+          setError(null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") submit();
+        }}
+        placeholder="e.g. Laptops di Pondok Indah"
+      />
+      {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
+      <label htmlFor="sv-default" className="mt-3 flex cursor-pointer items-center gap-2 text-sm">
+        <Checkbox
+          id="sv-default"
+          checked={asDefault}
+          onCheckedChange={(v) => setAsDefault(v === true)}
         />
-        {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
-        <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={asDefault}
-            onChange={(e) => setAsDefault(e.target.checked)}
-          />
-          Set as my default view
-        </label>
+        Set as my default view
+      </label>
 
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={submit}
-            className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-          >
-            Save view
-          </button>
-        </div>
+      <div className="mt-5 flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={submit}
+          className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          Save view
+        </button>
       </div>
     </div>
   );

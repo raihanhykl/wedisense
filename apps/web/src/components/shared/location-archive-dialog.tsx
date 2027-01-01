@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, PowerOff, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, PowerOff } from "lucide-react";
 import { toast } from "sonner";
 import { apiGet, apiPost } from "@/lib/api";
 import { getApiErrorMessage } from "@/lib/error";
 import { cn } from "@/lib/utils";
 import LocationTreePicker, { ASSET_LEVELS } from "@/components/shared/location-tree-picker";
 import { referenceQueryKeys } from "@/hooks/use-reference-data";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { LocationFlat } from "@/types/admin";
 
 /**
@@ -106,25 +107,12 @@ export default function LocationArchiveDialog({
     }
   };
 
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-md rounded-lg border bg-card shadow-lg">
-        <header className="flex items-center justify-between border-b px-5 py-3">
-          <div className="flex items-center gap-2">
-            <PowerOff className="h-4 w-4 text-muted-foreground" />
-            <h2 className="text-base font-semibold">Archive location</h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            <X className="h-4 w-4" />
-          </button>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-md p-0">
+        <header className="flex items-center gap-2 border-b px-5 py-3 pr-12">
+          <PowerOff className="h-4 w-4 text-muted-foreground" />
+          <DialogTitle>Archive location</DialogTitle>
         </header>
 
         <div className="space-y-4 px-5 py-4">
@@ -207,7 +195,7 @@ export default function LocationArchiveDialog({
             )}
           </button>
         </footer>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
